@@ -27,6 +27,24 @@ _unittTestsFailed?: $[caseList :block][
         _unittTestFailed? _unittCaseValue
 ]
 
+_unittRunAsyncCase: $[caseValue :UnittTest description :string action :block scopes :block fixtures :block][
+    _unittCase: caseValue
+    _unittScopes: scopes
+    _unittEmit "caseStarted" #[description: description skipped: false]
+    caseScope: _unittScopeFrame description
+    err: try [
+        loop fixtures 'fixture -> _unittEnter fixture caseScope
+        _unittEvaluate action
+    ]
+    cleanupErrors: _unittLeave caseScope
+    _unittEmit "caseFinished" #[description: description
+        skipped: false
+        failed: or? (error? err) (_unittTestFailed? caseValue)
+        assertions: size caseValue\assertions]
+    _unittRaise err cleanupErrors
+    caseValue
+]
+
 define :Unitt [
     results: method [][
         values: _unitt
@@ -78,8 +96,38 @@ unittModule: [
     ]
 
     _unittFinishFile: method.public [][
+        err: try [this\_unittJoin this\fileScope]
         errors: _unittLeave this\fileScope
-        _unittRaise null errors
+        _unittRaise err errors
+    ]
+
+    _unittJoin: method.public [scope :dictionary][
+        pending: scope\pending
+        scope\pending: []
+        errors: new []
+        loop pending '_unittPendingCase [
+            result: wait _unittPendingCase\task
+            case (error? result) [
+                true [append 'errors result]
+                false [
+                    if _unittPendingCase\standalone? [
+                        this\storage\standalone: this\storage\standalone ++ @[to :dictionary result]
+                    ]
+                    unless _unittPendingCase\standalone? [
+                        _unittSpecTarget: _unittPendingCase\spec
+                        _unittSpecTarget\tests: _unittSpecTarget\tests ++ @[result]
+                    ]
+                ]
+            ]
+        ]
+        unless empty? errors [
+            messages: map errors '_unittFailure -> _unittFailure\message
+            throw.as: (first errors)\kind join.lines messages
+        ]
+    ]
+
+    _unittJoinAll: method.public [scopes :block][
+        loop scopes '_unittScope -> this\_unittJoin _unittScope
     ]
 
     scratch: method.public [action :block][
@@ -131,9 +179,13 @@ unittModule: [
         ; Nested DSL calls resolve the suite from this method scope.
         _unittSpec: to :UnittSpec @[description]!
         suiteScope: _unittScopeFrame description
+        this\_unittJoinAll this\_unittActiveScopes
         _unittScopes: this\_unittActiveScopes ++ @[suiteScope]
         _unittEmit "suiteStarted" #[description: description]
-        err: try [do actions]
+        err: try [
+            do actions
+            this\_unittJoin suiteScope
+        ]
         cleanupErrors: _unittLeave suiteScope
         _unittEmit "suiteFinished" #[description: description
             failed: or? (error? err) (_unittTestsFailed? _unittSpec\tests)
@@ -195,30 +247,43 @@ unittModule: [
 
         _unittCase: to :UnittTest [expectation]!
         _unittSkipped?: _unittCase\skip? ?? false
-        _unittEmit "caseStarted" #[description: expectation skipped: _unittSkipped?]
-        unless _unittSkipped? [
-            scopes: this\_unittActiveScopes
-            fixtures: flatten.once map scopes 'scope -> scope\each
-            switch (empty? fixtures) [
-                do action
-            ][
-                caseScope: _unittScopeFrame expectation
-                err: try [
-                    loop fixtures 'fixture -> _unittEnter fixture caseScope
-                    _unittEvaluate action
-                ]
-                _unittRaise err (_unittLeave caseScope)
+        _unittAsync?: (attr 'async) ?? false
+        scopes: this\_unittActiveScopes
+        case (and? _unittAsync? (not? _unittSkipped?)) [
+            true [
+                fixtures: flatten.once map scopes 'scope -> scope\each
+                task: do.async [_unittRunAsyncCase _unittCase expectation action scopes fixtures]
+                owner: last scopes
+                _unittStandalone?: not? set? '_unittSpec
+                spec: (_unittStandalone?)? -> null -> var '_unittSpec
+                owner\pending: owner\pending ++ @[#[task: task spec: spec standalone?: _unittStandalone?]]
             ]
-        ]
-        _unittEmit "caseFinished" #[description: expectation
-            skipped: _unittSkipped?
-            failed: _unittTestFailed? _unittCase
-            assertions: size _unittCase\assertions]
-
-        switch (set? '_unittSpec) [
-            _unittSpec\test _unittCase
-        ][
-            this\storage\standalone: this\storage\standalone ++ @[to :dictionary _unittCase]
+            false [
+                this\_unittJoinAll scopes
+                _unittEmit "caseStarted" #[description: expectation skipped: _unittSkipped?]
+                unless _unittSkipped? [
+                    fixtures: flatten.once map scopes 'scope -> scope\each
+                    switch (empty? fixtures) [
+                        do action
+                    ][
+                        caseScope: _unittScopeFrame expectation
+                        err: try [
+                            loop fixtures 'fixture -> _unittEnter fixture caseScope
+                            _unittEvaluate action
+                        ]
+                        _unittRaise err (_unittLeave caseScope)
+                    ]
+                ]
+                _unittEmit "caseFinished" #[description: expectation
+                    skipped: _unittSkipped?
+                    failed: _unittTestFailed? _unittCase
+                    assertions: size _unittCase\assertions]
+                switch (set? '_unittSpec) [
+                    _unittSpec\test _unittCase
+                ][
+                    this\storage\standalone: this\storage\standalone ++ @[to :dictionary _unittCase]
+                ]
+            ]
         ]
     ]
 
