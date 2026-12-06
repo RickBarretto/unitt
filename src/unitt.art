@@ -31,7 +31,11 @@ define :Unitt [
         ; A case can inspect finished results without waiting on itself.
         unless set? 'unittCase -> unittRun\drain (currentFrame unittRun)
         values: unittRun\payload
-        to :FileResult ["" values\standalone values\specs]!
+        snapshot: to :FileResult ["" values\standalone values\specs]!
+        snapshot\tree: new values\tree
+        snapshot\counts: treeSummary snapshot\tree
+        snapshot\failed?: positive? (snapshot\counts\failed + snapshot\counts\error + snapshot\counts\scopeErrors)
+        snapshot
     ]
 
     report: method [what :literal][
@@ -73,13 +77,14 @@ unittModule: [
         parent: currentFrame unittRun
         unittRun\drain parent
         unittSuiteFrame: executionFrame description parent
+        parent\tree\children: parent\tree\children ++ @[unittSuiteFrame\tree]
         _unittEmit "suiteStarted" #[description: description]
 
         failure: try [do actions]
         taskFailure: try [unittRun\drain unittSuiteFrame]
         cleanupErrors: _unittLeave unittSuiteFrame
 
-        caseFailure?: some? unittSuiteFrame\results 'result -> caseFailed? result\assertions
+        caseFailure?: some? unittSuiteFrame\tree\children 'node -> and? (node\kind = "case") [in? node\status ["failed" "error"]]
         scopeFailure?: or? (error? failure) (error? taskFailure)
         _unittEmit "suiteFinished" #[description: unittSuiteFrame\name
             failed: or? caseFailure? (or? scopeFailure? (not? empty? cleanupErrors))
@@ -92,6 +97,9 @@ unittModule: [
                 failure: try [throw.as: failure\kind message]
             ]
         ]
+        problems: map cleanupErrors 'problem -> problem\message
+        if error? failure -> problems: prepend problems @[failure\message]
+        unittSuiteFrame\tree\errors: problems
         _unittRaise failure cleanupErrors
         unittRun\completeSuite unittSuiteFrame
     ]
