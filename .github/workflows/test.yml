@@ -59,13 +59,18 @@ jobs:
                 # (in other OSes. it just does nothing harmful)
                 cd $GITHUB_WORKSPACE
 
+            - name: Test result lifecycle
+              run: arturo --no-color tests/lifecycle.art
+
             - name: Test spec files
               run: |
                 
                 expected=`cat .github/workflows/expected.specs.out | tr -d '\r'`
-                output=`arturo --no-color src/app.art 2>/dev/null | tail | tr -d '\r' || true`
+                status=0
+                report=$(arturo --no-color src/app.art 2>&1) || status=$?
+                output=$(printf '%s\n' "$report" | tail | tr -d '\r')
 
-                if [ "$output" = "$expected" ]; then
+                if [ "$status" -eq 1 ] && [ "$output" = "$expected" ]; then
                     echo "✓ Test succeeded! :)"
                 else
                     echo "✗ Tests failed :("
@@ -79,9 +84,11 @@ jobs:
             - name: Test test files
               run: |
                 expected=`cat .github/workflows/expected.tests.out | tr -d '\r'`
-                output=`arturo --no-color src/app.art --suffix:'.test.art' 2>/dev/null | tail | tr -d '\r' || true`
+                status=0
+                report=$(arturo --no-color src/app.art --suffix:'.test.art' 2>&1) || status=$?
+                output=$(printf '%s\n' "$report" | tail | tr -d '\r')
 
-                if [ "$output" = "$expected" ]; then
+                if [ "$status" -eq 0 ] && [ "$output" = "$expected" ]; then
                     echo "✓ Test succeeded! :)"
                     exit 0
                 else

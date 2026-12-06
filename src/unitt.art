@@ -16,29 +16,9 @@ import ./{api/result}!
 import ./{api/spec}!
 
 define :Unitt [
-    init: method [][
-        this\_results: ø
-    ]
-
-    _updateResults: method [][
-        cached?: dictionary? this\_results
-        unless cached? [
-            values: _unitt
-            ensure.that: "unitt is only acessable for standalone scripts." 
-                -> dictionary? values
-
-            this\_results: to :FileResult [
-                ""
-                values\standalone
-                values\specs
-            ]!
-        ]
-    ]
-
     results: method [][
-        this\_updateResults
-        ensure -> not? null? this\_results
-        this\_results
+        values: _unitt
+        to :FileResult ["" values\standalone values\specs]!
     ]
 
     report: method [what :literal][
@@ -55,7 +35,7 @@ define :Unitt [
         unless (attr 'keep) ?? false [
             result\failed? ?
                 -> panic.unstyled "Some tests failed!"
-                -> exit 0
+                -> exit
         ]
 
     ]
@@ -74,13 +54,6 @@ unittModule: [
 
         this\storage\standalone: []
         this\storage\specs: []
-
-        this\specs: @[to :UnittStandaloneSpec []!]
-
-        ; Runtime only
-        this\kind: 'standalone
-        this\spec: first this\specs
-        this\test: null
     ]
 
     _unitt: method.public [][
@@ -121,23 +94,10 @@ unittModule: [
         ;;      ;      skipped!
         ;; }
 
-        spec: to :UnittSpec @[description]!
-
-        ; Set the current spec to context
-        this\kind: 'spec
-        this\spec: spec
-
-        ; Eval and register Spec
+        ; Nested DSL calls resolve the suite from this method scope.
+        _unittSpec: to :UnittSpec @[description]!
         do actions
-        this\specs: this\specs ++ this\spec
-
-        ; Update storage at real-time for specs
-        this\storage\specs: to [:dictionary] drop this\specs
-
-        ; Reset the current spec to standalone
-        this\kind: 'standalone
-        this\spec: first this\specs
-        this\test: null
+        this\storage\specs: this\storage\specs ++ @[to :dictionary _unittSpec]
     ]
 
     it: method.public [expectation :string action :block][
@@ -191,32 +151,21 @@ unittModule: [
         ;;
         ;; }
 
-        ; Current test context
-        test: to :UnittTest [expectation]!
-        this\test: test
+        _unittCase: to :UnittTest [expectation]!
+        unless _unittCase\skip? ?? false -> do action
 
-        ; Eval and register Test
-        do action        
-        this\spec\test this\test
-
-        ; Update for standalone
-        if this\kind = 'standalone [
-            set this\specs 0 this\spec
+        switch (set? '_unittSpec) [
+            _unittSpec\test _unittCase
+        ][
+            this\storage\standalone: this\storage\standalone ++ @[to :dictionary _unittCase]
         ]
-
-        ; Update storage at real-time for standalone tests
-        this\storage\standalone: to :block first this\specs
-        this\test: null
     ]
 
     expects: method.public [expression :block][
         ;; description: {
         ;;    Add the assertion to the current running test unit. 
         ;;
-        ;;    Important to know that the expression is not evaluated at the 
-        ;;    assertion moment, but at the end of the test execution.
-        ;;    Not eveything there is also evaluates, 
-        ;;    and some values may be displayed as they are.
+        ;;    The expression is evaluated when the assertion runs.
         ;; }
         ;; arguments: [
         ;;      expression: « the expression to be asserted.
@@ -251,11 +200,11 @@ unittModule: [
         ;;
         ;; }
 
-        if this\test = null [
+        unless set? '_unittCase [
             panic "expects should be used inside a test block"
         ]
 
-        this\test\expects expression
+        _unittCase\expects expression
     ]
 ]!
 

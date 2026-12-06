@@ -14,13 +14,13 @@ executeAll: $[tests :block arturo :string redirectTo :string][
     write.directory null redirectTo
 
     loop tests 'test [
-        command: ~"|arturo| |test| --filename:|redirectTo|/|test|"
-        result: execute.code command
+        destination: join.path @[redirectTo test]
+        result: execute.code.args: @[test "--filename:" ++ destination] arturo
 
         if not? zero? result\code [
             print ~"Uncaught error in |test|:"
             print express.pretty result
-            exit 1
+            panic.unstyled "Test file execution failed!"
         ]
     ]
 ]
