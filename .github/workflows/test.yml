@@ -69,15 +69,16 @@ jobs:
             - name: Test spec files
               run: |
                 
-                expected=`cat .github/workflows/expected.specs.out | tr -d '\r'`
+                expected=$(sed -n '/^========== Summary/,$p' .github/workflows/expected.specs.out | tr -d '\r')
                 status=0
                 report=$(arturo --no-color src/app.art 2>&1) || status=$?
-                output=$(printf '%s\n' "$report" | tail | tr -d '\r')
+                output=$(printf '%s\n' "$report" | sed -n '/^========== Summary/,$p' | tr -d '\r')
 
                 if [ "$status" -eq 1 ] && [ "$output" = "$expected" ]; then
                     echo "✓ Test succeeded! :)"
                 else
-                    echo "✗ Tests failed :("
+                    echo "✗ Tests failed (exit status $status)"
+                    if [ -z "$output" ]; then printf '%s\n' "$report"; fi
                     echo ""
                     echo "$expected" > /tmp/expected.txt
                     echo "$output" > /tmp/output.txt
@@ -87,16 +88,17 @@ jobs:
             
             - name: Test test files
               run: |
-                expected=`cat .github/workflows/expected.tests.out | tr -d '\r'`
+                expected=$(sed -n '/^========== Summary/,$p' .github/workflows/expected.tests.out | tr -d '\r')
                 status=0
                 report=$(arturo --no-color src/app.art --suffix:'.test.art' 2>&1) || status=$?
-                output=$(printf '%s\n' "$report" | tail | tr -d '\r')
+                output=$(printf '%s\n' "$report" | sed -n '/^========== Summary/,$p' | tr -d '\r')
 
                 if [ "$status" -eq 0 ] && [ "$output" = "$expected" ]; then
                     echo "✓ Test succeeded! :)"
                     exit 0
                 else
-                    echo "✗ Tests failed :("
+                    echo "✗ Tests failed (exit status $status)"
+                    if [ -z "$output" ]; then printf '%s\n' "$report"; fi
                     echo ""
                     echo "$expected" > /tmp/expected.txt
                     echo "$output" > /tmp/output.txt
