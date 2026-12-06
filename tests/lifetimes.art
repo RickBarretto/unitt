@@ -1,0 +1,143 @@
+import ./{../src/unitt}!
+
+dir: "original"
+log: new []
+owned: new []
+
+lifetime []
+lifetime [resume]
+lifetime.each []
+lifetime.each [resume]
+
+lifetime [
+    originalDirectoryBinding: dir
+    resume
+    ensure -> not? exists? fileDirectory
+    ensure -> dir = originalDirectoryBinding
+]
+
+lifetime.scratch []
+
+fileDirectory: dir
+ensure -> directory? fileDirectory
+
+describe "fixture scopes" [
+    lifetime.scratch [resume]
+    shared: dir
+    append 'owned shared
+
+    lifetime.each.scratch [
+        local: dir
+        append 'owned local
+        append 'log "outer setup"
+        resume
+        ensure -> local = dir
+        ensure -> directory? dir
+        append 'log "outer cleanup"
+    ]
+
+    it "owns a fresh case directory" [
+        expects -> dir <> shared
+        expects -> dir = local
+
+        scratch [
+            temporary: dir
+            append 'owned temporary
+            scratch.with: 'workspace [
+                expects -> workspace <> temporary
+                append 'owned workspace
+                do.async [pause 10 ensure -> directory? workspace]
+            ]
+            ensure -> dir = temporary
+            ensure -> not? set? 'workspace
+        ]
+        ensure -> dir = local
+    ]
+
+    describe "nested fixtures" [
+        lifetime.each [
+            append 'log "inner setup"
+            resume
+            append 'log "inner cleanup"
+        ]
+        it "inherits both lifetimes" [
+            expects -> directory? shared
+            expects -> dir = local
+        ]
+        it.skip "bypasses every fixture" [throw "Skipped body ran."]
+    ]
+    ensure -> dir = shared
+]
+
+ensure -> log = [
+    "outer setup" "outer cleanup"
+    "outer setup" "inner setup" "inner cleanup" "outer cleanup"
+]
+ensure -> (size unique owned) = size owned
+ensure -> every? owned 'candidate -> not? exists? candidate
+ensure -> dir = fileDirectory
+
+describe "scratch shorthand" [
+    lifetime.each.scratch [resume]
+    it "creates a directory" [expects -> directory? dir]
+    describe "empty declaration" [
+        lifetime.each.scratch []
+        it "also creates a directory" [expects -> directory? dir]
+    ]
+]
+
+taskLog: new []
+describe "fixture tasks" [
+    lifetime.each [
+        do.async [pause 10 append 'taskLog "setup"]
+        resume
+        do.async [pause 10 append 'taskLog "cleanup"]
+    ]
+    it "waits for setup" [
+        expects -> taskLog = ["setup"]
+        append 'taskLog "case"
+    ]
+]
+ensure -> taskLog = ["setup" "case" "cleanup"]
+
+invalid: try [lifetime [scratch [resume]]]
+ensure -> contains? invalid\message "top-level resume"
+invalid: try [lifetime.scratch [resume resume]]
+ensure -> contains? invalid\message "exactly one"
+invalid: try [lifetime ["setup" resume]]
+ensure -> contains? invalid\message "both setup and cleanup"
+
+failure: try [
+    describe "shares and unwinds resources on error" [
+        lifetime.scratch [
+            append 'owned dir
+            resume
+            throw "shared cleanup error"
+        ]
+        lifetime.each.scratch [
+            append 'owned dir
+            throw "setup error"
+            resume
+            ensure -> directory? dir
+            throw "case cleanup error"
+        ]
+        it "cannot run after setup fails" [throw "Unexpected body."]
+    ]
+]
+ensure -> failure\message = join.lines ["setup error" "Cleanup failed: case cleanup error"
+                                       "Cleanup failed: shared cleanup error"]
+ensure -> every? owned 'candidate -> not? exists? candidate
+
+failure: try [
+    scratch [
+        append 'owned dir
+        throw "body error"
+    ]
+]
+ensure -> failure\message = "body error"
+ensure -> not? exists? last owned
+ensure -> dir = fileDirectory
+
+unitt\report.keep 'minimal
+ensure -> directory? fileDirectory
+if key? args 'manualReport -> unitt\report 'full

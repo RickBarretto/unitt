@@ -155,6 +155,47 @@ Describe: binary appending
 Some tests failed!
 ```
 
+### Fixtures and temporary directories
+
+Use `lifetime [ setup resume cleanup ]` to share a fixture across a suite
+or file. Add `.each` for a fresh fixture in each non-skipped case.
+`resume` separates the setup and cleanup blocks. Enter fixtures in declaration
+order and release them in reverse order, including when setup or a case raises.
+
+Use `lifetime.each.scratch []` for a directory that lasts for the whole case,
+or `lifetime.scratch []` to share one. An empty block is equivalent to
+`[resume]`. For a directory that only needs to last for a single block,
+use `scratch [ ... ]`. Both default to the binding `dir`.
+`scratch.with: 'workspace` gives the block a different name.
+
+```arturo
+import {unitt}!
+
+describe "report files" [
+    lifetime.each.scratch []
+
+    it "writes to the directory owned by the case" [
+        report: join.path @[dir "report.txt"]
+        write "ready" report
+        expects.to: 'equal? @["ready" read.file report]
+    ]
+
+    it "can create a second directory for one operation" [
+        scratch.with: 'workspace [
+            expects -> directory? workspace
+            expects -> workspace <> dir
+        ]
+    ]
+]
+
+if standalone? [
+    unitt\report 'full
+]
+```
+
+Temporary directories are removed after cleanup, including on caught errors.
+A worker that is forcibly terminated can leave its directories behind.
+
 ## Documentation
 
 ### *Compatibility*
