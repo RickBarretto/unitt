@@ -10,10 +10,11 @@
 ;;    At least, for now. This may change in future updates.
 ;; }
 ;;
-;; export: ['unitt 'test 'suite 'describe 'it 'assert 'expects]
+;; export: ['unitt 'test 'suite 'describe 'it 'assert 'expects 'lifetime 'scratch]
 
 import ./{api/result}!
 import ./{api/spec}!
+import ./{api/lifecycle}!
 
 define :Unitt [
     results: method [][
@@ -23,6 +24,8 @@ define :Unitt [
 
     report: method [what :literal][
         ensure -> in? what ['full 'minimal]
+        keep?: (attr 'keep) ?? false
+        unless keep? -> _unittFinishFile
         result: this\results
 
         case what [
@@ -32,7 +35,7 @@ define :Unitt [
 
         print to :string result\summary
 
-        unless (attr 'keep) ?? false [
+        unless keep? [
             if result\failed? [
                 values: _unitt
                 values\reportedFailure: true
@@ -52,10 +55,32 @@ unittModule: [
             specs: []
             reportedFailure: false
         ]
+        this\fileScope: _unittScopeFrame "the file"
     ]
 
     _unitt: method.public [][
         this\storage
+    ]
+
+    _unittActiveScopes: method.public [][
+        (set? '_unittScopes)? -> var '_unittScopes -> @[this\fileScope]
+    ]
+
+    _unittFinishFile: method.public [][
+        errors: _unittLeave this\fileScope
+        _unittRaise null errors
+    ]
+
+    scratch: method.public [action :block][
+        binding: (attr 'with) ?? 'dir
+        ensure.that: "scratch.with expects a literal binding." -> literal? binding
+        owner: _unittScopeFrame "scratch"
+        fixture: #[setup: [] cleanup: [] binding: binding]
+        err: try [
+            _unittEnter fixture owner
+            _unittEvaluate action
+        ]
+        _unittRaise err (_unittLeave owner)
     ]
 
     describe: method.public [description :string actions :block][
@@ -94,7 +119,10 @@ unittModule: [
 
         ; Nested DSL calls resolve the suite from this method scope.
         _unittSpec: to :UnittSpec @[description]!
-        do actions
+        suiteScope: _unittScopeFrame description
+        _unittScopes: this\_unittActiveScopes ++ @[suiteScope]
+        err: try [do actions]
+        _unittRaise err (_unittLeave suiteScope)
         this\storage\specs: this\storage\specs ++ @[to :dictionary _unittSpec]
     ]
 
@@ -150,7 +178,20 @@ unittModule: [
         ;; }
 
         _unittCase: to :UnittTest [expectation]!
-        unless _unittCase\skip? ?? false -> do action
+        unless _unittCase\skip? ?? false [
+            scopes: this\_unittActiveScopes
+            fixtures: flatten.once map scopes 'scope -> scope\each
+            switch (empty? fixtures) [
+                do action
+            ][
+                caseScope: _unittScopeFrame expectation
+                err: try [
+                    loop fixtures 'fixture -> _unittEnter fixture caseScope
+                    _unittEvaluate action
+                ]
+                _unittRaise err (_unittLeave caseScope)
+            ]
+        ]
 
         switch (set? '_unittSpec) [
             _unittSpec\test _unittCase
@@ -209,14 +250,35 @@ unittModule: [
 
 export module unittModule!
 
+lifetime: function.inline [_unittDeclaration :block][
+    if set? '_unittCase -> throw "Declare lifetime at file or suite scope."
+    _unittPerCase?: (attr 'each) ?? false
+    _unittBinding: ((attr 'scratch) ?? false)? -> 'dir -> null
+    _unittCurrentScope: last _unittActiveScopes
+    _unittDefinition: _unittParseLifetime _unittDeclaration _unittBinding _unittCurrentScope\name
+
+    unless and? (null? _unittBinding) (empty? _unittDefinition\setup) [
+        switch _unittPerCase? [
+            _unittCurrentScope\each: _unittCurrentScope\each ++ @[_unittDefinition]
+        ][
+            _unittEnter _unittDefinition _unittCurrentScope
+        ]
+    ]
+]
+
+
+
 suite: var 'describe
 test: var 'it
 assert: var 'expects
 
 unitt: to :Unitt []!
 
-if key? args 'unittResult [
-    on BeforeExit [
+on BeforeExit [
+    _unittFinalError: try [_unittFinishFile]
+    if error? _unittFinalError -> panic.unstyled _unittFinalError\message
+
+    if key? args 'unittResult [
         token: to :string args\unittResult
         payload: write.json.compact _unitt null
         print "\n" ++ "unitt-v1:" ++ token ++ ":" ++ payload

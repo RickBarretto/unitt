@@ -1,0 +1,108 @@
+_unittScopeFrame: $[name :string][
+    #[name: name each: [] entered: []]
+]
+
+_unittParseLifetime: $[declaration :block binding :literal :null owner :string][
+    setup: new []
+    cleanup: new []
+    resumed?: false
+
+    loop declaration 'token [
+        switch (and? (word? token) (token = to :word 'resume)) [
+            if resumed? -> throw ~"Lifetime in |owner| requires exactly one top-level resume."
+            resumed?: true
+        ][
+            switch resumed? [append 'cleanup @[token]][append 'setup @[token]]
+        ]
+    ]
+
+    unless or? resumed? (empty? declaration) [
+        throw ~"Lifetime in |owner| requires a top-level resume. Use lifetime.scratch [] for a fixture directory."
+    ]
+    if and? (null? binding) ((empty? setup) <> (empty? cleanup)) [
+        throw ~"Lifetime in |owner| requires both setup and cleanup."
+    ]
+    #[setup: setup cleanup: cleanup binding: binding]
+]
+
+_unittNewScratch: $[][
+    pid: get process 'id
+    candidate: ""
+    until [
+        suffix: random 100000000 999999999
+        candidate: join.path @[path\temp ~"unitt-|pid|-|suffix|"]
+    ][not? exists? candidate]
+
+    write.directory null candidate
+    candidate
+]
+
+_unittEvaluate: function.inline [_unittAction :block][
+    _unittValues: @[do _unittAction]
+    unless empty? _unittValues [
+        _unittValue: last _unittValues
+        if :task = type _unittValue [
+            _unittValue: wait _unittValue
+            if error? _unittValue -> throw.as: _unittValue\kind _unittValue\message
+        ]
+    ]
+]
+
+_unittEnter: function.inline [_unittFixture :dictionary _unittOwner :dictionary][
+    _unittEntry: #[
+        cleanup: _unittFixture\cleanup
+        binding: _unittFixture\binding
+        path: null
+        hadBinding?: false
+        previous: null
+    ]
+    _unittOwner\entered: _unittOwner\entered ++ @[_unittEntry]
+    unless null? _unittEntry\binding [
+        _unittEntry\hadBinding?: set? _unittEntry\binding
+        if _unittEntry\hadBinding? -> _unittEntry\previous: var _unittEntry\binding
+        _unittEntry\path: _unittNewScratch
+        let _unittEntry\binding _unittEntry\path
+    ]
+    _unittEvaluate _unittFixture\setup
+]
+
+_unittLeave: function.inline [_unittOwner :dictionary][
+    _unittEntered: reverse _unittOwner\entered
+    _unittOwner\entered: []
+    _unittCleanupErrors: new []
+
+    loop _unittEntered '_unittEntry [
+        unless null? _unittEntry\path -> let _unittEntry\binding _unittEntry\path
+        _unittCleanupError: try [_unittEvaluate _unittEntry\cleanup]
+        if error? _unittCleanupError -> append '_unittCleanupErrors _unittCleanupError
+
+        unless null? _unittEntry\path [
+            _unittCleanupError: try [
+                switch (symlink? _unittEntry\path) [
+                    delete _unittEntry\path
+                ][
+                    if exists? _unittEntry\path -> delete.directory _unittEntry\path
+                ]
+            ]
+            if error? _unittCleanupError -> append '_unittCleanupErrors _unittCleanupError
+            switch _unittEntry\hadBinding? [
+                let _unittEntry\binding _unittEntry\previous
+            ][
+                unset _unittEntry\binding
+            ]
+        ]
+    ]
+    _unittCleanupErrors
+]
+
+_unittRaise: $[primary :error :null cleanupErrors :block][
+    switch (empty? cleanupErrors) [
+        if error? primary -> throw.as: primary\kind primary\message
+    ][
+        messages: map cleanupErrors 'failure -> "Cleanup failed: " ++ failure\message
+        if error? primary [
+            throw.as: primary\kind join.lines (prepend messages primary\message)
+        ]
+        throw join.lines messages
+    ]
+]
