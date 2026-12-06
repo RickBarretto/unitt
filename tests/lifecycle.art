@@ -1,0 +1,49 @@
+import ./{../src/unitt}!
+
+initial: unitt\results
+ensure -> zero? initial\summary\total
+
+it.skip "does not execute its body" [
+    throw "Skipped test body ran"
+]
+
+it.skip: false "executes when the condition is false" [
+    expects -> true
+]
+
+standalone: unitt\results
+ensure -> standalone\summary\passed = 1
+ensure -> standalone\summary\skipped = 1
+
+describe "outer suite" [
+    localValue: 42
+    describe "inner suite" [
+        it "sees the enclosing scope" [
+            expects -> localValue = 42
+        ]
+    ]
+
+    it "returns to the outer suite" [
+        expects -> localValue = 42
+    ]
+]
+
+caught: try [
+    describe "interrupted suite" [
+        it "raises an error" [
+            throw "original error"
+        ]
+    ]
+]
+ensure -> caught\message = "original error"
+
+it "returns to the standalone scope" [
+    expects -> true
+]
+
+final: unitt\results
+ensure -> final\summary\passed = 4
+ensure -> final\summary\skipped = 1
+ensure -> (first final\standalone)\summary\passed = 2
+ensure -> (map final\specs 'spec -> spec\description) = ["inner suite" "outer suite"]
+ensure -> standalone\summary\passed = 1
