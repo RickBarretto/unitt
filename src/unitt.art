@@ -33,9 +33,12 @@ define :Unitt [
         print to :string result\summary
 
         unless (attr 'keep) ?? false [
-            result\failed? ?
-                -> panic.unstyled "Some tests failed!"
-                -> exit
+            if result\failed? [
+                values: _unitt
+                values\reportedFailure: true
+                panic.unstyled "Some tests failed!"
+            ]
+            exit
         ]
 
     ]
@@ -44,16 +47,11 @@ define :Unitt [
 unittModule: [
 
     init: method [][
-        this\storage: (key? args 'filename)?
-            -> store.json args\filename ++ ".json"
-            -> #[]
-
-        this\storage\filename: (key? args 'filename)?
-            [args\filename | split.path | drop | join.path]
-            ["Standalone File Test"]
-
-        this\storage\standalone: []
-        this\storage\specs: []
+        this\storage: #[
+            standalone: []
+            specs: []
+            reportedFailure: false
+        ]
     ]
 
     _unitt: method.public [][
@@ -216,6 +214,14 @@ test: var 'it
 assert: var 'expects
 
 unitt: to :Unitt []!
+
+if key? args 'unittResult [
+    on BeforeExit [
+        token: to :string args\unittResult
+        payload: write.json.compact _unitt null
+        print "\n" ++ "unitt-v1:" ++ token ++ ":" ++ payload
+    ]
+]
 
 if standalone? ::
 

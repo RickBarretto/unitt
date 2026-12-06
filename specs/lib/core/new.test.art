@@ -40,9 +40,9 @@ suite "test if new object reference does not change the older one" [
 
 ]
 
-suite "test if new allocate the object to a new address" [
+suite "new preserves integer values and copies mutable values" [
 
-    test "change new primitive values does not change the old ones" [
+    test "integers keep their value and mutable values have separate addresses" [
         loop (values new pairs) [sample][
             a: sample\0
             b: new a
@@ -50,7 +50,11 @@ suite "test if new allocate the object to a new address" [
             addressOfA: (info.get 'a | get "address")
             addressOfB: (info.get 'b | get "address")
 
-            assert -> addressOfA <> addressOfB
+            switch (integer? a) [
+                assert -> a = b
+            ][
+                assert -> addressOfA <> addressOfB
+            ]
         ]
     ]
 

@@ -1,26 +1,42 @@
-
 findTests: $[at :string suffixedBy :string][
     at | list.recursive
        | select => [suffix? & suffixedBy]
        | map => normalize
+       | sort
 ]
 
-executeAll: $[tests :block arturo :string redirectTo :string][
-    ensure.that: "No test found!" -> not? empty? tests
-    ensure -> every? tests => string?
+_runFile: $[file :string binary :string][
+    token: join.with: "-" @[random 100000000 999999999 random 100000000 999999999]
+    prefix: "unitt-v1:" ++ token ++ ":"
+    process: execute.code.args: @[file "--unittResult:" ++ token] binary
+    lines: split.lines process\output
+    frames: select lines 'line -> prefix? line prefix
 
-    print "Executing tests..."
-    delete.directory redirectTo
-    write.directory null redirectTo
-
-    loop tests 'test [
-        destination: join.path @[redirectTo test]
-        result: execute.code.args: @[test "--filename:" ++ destination] arturo
-
-        if not? zero? result\code [
-            print ~"Uncaught error in |test|:"
-            print express.pretty result
-            panic.unstyled "Test file execution failed!"
+    result: null
+    reportedFailure: false
+    if one? size frames [
+        err: try [
+            payload: read.json drop.times: (size prefix) first frames
+            reportedFailure: true = payload\reportedFailure
+            result: to :FileResult @[file payload\standalone payload\specs]
         ]
+        if error? err -> result: null
     ]
+
+    unless null? result [
+        if zero? process\code -> return result
+        if and? (process\code = 1) (and? reportedFailure result\failed?) -> return result
+    ]
+
+    print ~"Error running |file| (exit |process\code|):"
+    diagnostics: filter lines 'line -> prefix? line prefix
+    unless empty? diagnostics -> print join.lines diagnostics
+    if null? result -> print "Missing or invalid Unitt results."
+    panic.unstyled "Test file execution failed!"
+]
+
+executeAll: $[tests :block binary :string][
+    ensure.that: "No test found!" -> not? empty? tests
+    print "Executing tests..."
+    map tests 'file -> _runFile file binary
 ]

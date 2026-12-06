@@ -213,10 +213,6 @@ define :FileResult [
 
 define :Result [
     init: method [files :block][
-        files: files 
-            | map => [read.json &]
-            | map => [to :FileResult &]
-
         summaries: files | map 'f [f\summary]
         summary: to :Summary #[
             passed: map summaries 's [s\passed] | sum
@@ -245,12 +241,3 @@ define :Result [
             | append "\n" 
     ]
 ]
-
-findResults: $[at :string][
-    files: at 
-        | list.recursive 
-        | map => normalize
-
-    to :Result [files]
-]
-
