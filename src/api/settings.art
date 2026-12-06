@@ -5,6 +5,8 @@ define :Settings [
         binary :string
         clean :logical
         silent :logical
+        jobs :integer
+        failFast :logical
     ]
 ]
 
@@ -22,13 +24,19 @@ mergeSettings: $[sources :block][
         binary: "arturo"
         clean: false
         silent: false
+        jobs: 4
+        failFast: false
     ]
 
     loop sources 'source [
         loop source [key value][
+            if "fail-fast" = to :string key -> key: "failFast"
             if and? (key? settings key) (not? null? value) -> set settings key value
         ]
     ]
+
+    ensure.that: "jobs must be a positive integer." ->
+        (integer? settings\jobs)? -> positive? settings\jobs -> false
 
     to :Settings settings
 ]
@@ -40,6 +48,8 @@ if standalone? ::
     ensure -> defaults\binary = "arturo"
     ensure -> not? defaults\clean
     ensure -> not? defaults\silent
+    ensure -> defaults\jobs = 4
+    ensure -> not? defaults\failFast
 
     firstFile: #[path: "tests" suffix: ".test.art" clean: true silent: true]
     secondFile: #[binary: "custom-arturo" silent: false]
@@ -54,3 +64,7 @@ if standalone? ::
     overridden: mergeSettings @[firstFile #[clean: false]]
     ensure -> not? overridden\clean
     ensure -> overridden\silent
+
+    parallel: mergeSettings @[#[jobs: 2 failFast: true] #["fail-fast": false]]
+    ensure -> parallel\jobs = 2
+    ensure -> not? parallel\failFast
