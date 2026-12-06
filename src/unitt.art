@@ -10,7 +10,9 @@
 ;;    At least, for now. This may change in future updates.
 ;; }
 ;;
-;; export: ['unitt 'test 'suite 'describe 'it 'assert 'expects 'lifetime 'scratch]
+;; Public API: `describe`, `it`, `expects`; `suite`, `test`, and `assert`
+;; are compatibility aliases. Keep RSpec names first in docs and examples.
+;; export: ['unitt 'describe 'it 'expects 'suite 'test 'assert 'lifetime 'scratch]
 
 import ./{api/result}!
 import ./{api/events}!
