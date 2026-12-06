@@ -1,0 +1,5 @@
+; Tiny BDD vocabulary that aliases Unitt's case and assertion operations.
+scenario: var 'it
+given: var 'do
+act: var 'do
+then: var 'expects

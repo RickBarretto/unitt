@@ -196,6 +196,63 @@ if standalone? [
 Temporary directories are removed after cleanup, including on caught errors.
 A worker that is forcibly terminated can leave its directories behind.
 
+### Lifecycle events
+
+Unitt publishes suite, case, and assertion notifications through Arturo's
+pub-sub system. Subscribe to the shared `unittEvent` event before declaring
+tests; handlers receive a dictionary with an `event` name and the fields shown
+below. Arturo runs event handlers on its next dispatcher tick.
+
+```arturo
+import {unitt}!
+
+on.with:'notice unittEvent [
+    if notice\event = "assertionFinished" [
+        print [notice\description notice\passed]
+    ]
+]
+
+describe "sample" [
+    it "passes" [expects -> 1 = 1]
+]
+```
+
+The event names are `suiteStarted`, `suiteFinished`, `caseStarted`,
+`caseFinished`, and `assertionFinished`. Payloads include descriptions,
+skip/failure state, assertion counts, and the rendered assertion expression
+where applicable. These notifications complement the result objects; they do
+not replace them.
+
+| Event | Payload fields |
+| --- | --- |
+| `suiteStarted` | `description` |
+| `suiteFinished` | `description`, `failed`, `cleanupErrors` |
+| `caseStarted` | `description`, `skipped` |
+| `caseFinished` | `description`, `skipped`, `failed`, `assertions` |
+| `assertionFinished` | `description`, `expression`, `passed` |
+
+### Small plugins
+
+Plugins can be ordinary Arturo files imported before the test declarations.
+The progress reporter below adds its own output from lifecycle events. Run the
+standalone example with `arturo example/plugin-demo.art` to see it alongside
+Unitt's regular report.
+
+```arturo
+import ./{../src/unitt}!
+import ./{plugins/progress}!
+```
+
+The `example/plugins/bdd.art` file shows a small BDD vocabulary: `scenario`
+delegates to `it`, while `given` and `act` run setup/action blocks and `then`
+records an assertion through `expects`. BDD syntax is an adapter over the
+existing test API; it doesn't need to reimplement result collection or
+fixture handling.
+
+The current event interface is observational. A plugin can add progress or
+custom output, but it cannot yet replace Unitt's built-in final report or
+change the test result.
+
 ## Documentation
 
 ### *Compatibility*
