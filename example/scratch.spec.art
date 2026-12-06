@@ -1,0 +1,22 @@
+import ./{../src/unitt}!
+
+describe "report files" [
+    lifetime.each.scratch []
+
+    it "writes to the directory owned by the case" [
+        report: join.path @[dir "report.txt"]
+        write "ready" report
+        expects.to: 'equal? @["ready" read.file report]
+    ]
+
+    it "can create a second directory for one operation" [
+        scratch.with: 'workspace [
+            expects -> directory? workspace
+            expects -> workspace <> dir
+        ]
+    ]
+]
+
+if standalone? [
+    unitt\report 'full
+]

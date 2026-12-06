@@ -81,3 +81,34 @@ arturo --no-color src/app.art --path:errors --suffix:.art --jobs:1 --silent > re
 test "$status" -eq 1
 grep -q 'worker crashed' report
 grep -q 'runs after a crash' report
+
+mkdir fixtures
+cat > fixtures/a.art <<'ARTURO'
+import ./{../src/unitt}!
+lifetime.scratch []
+write dir "fixture-a"
+loop 1..200 'attempt [
+    if exists? "fixture-b" -> break
+    pause 25
+]
+it "owns a distinct file fixture" [
+    expects -> dir <> read.file "fixture-b"
+]
+ARTURO
+cat > fixtures/b.art <<'ARTURO'
+import ./{../src/unitt}!
+lifetime.each.scratch []
+it "owns a distinct case fixture" [
+    write dir "fixture-b"
+    loop 1..200 'attempt [
+        if exists? "fixture-a" -> break
+        pause 25
+    ]
+    expects -> dir <> read.file "fixture-a"
+]
+ARTURO
+if ! arturo --no-color src/app.art --path:fixtures --suffix:.art --jobs:2 > report 2>&1; then
+    cat report
+    exit 1
+fi
+arturo --no-color -e "ensure -> every? [\"fixture-a\" \"fixture-b\"] 'marker -> not? exists? read.file marker"

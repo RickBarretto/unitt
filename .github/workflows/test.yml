@@ -67,6 +67,13 @@ jobs:
                 arturo --no-color src/app.art --path:tests --suffix:lifecycle.art
                 test ! -e .unitt
 
+            - name: Test lifetimes and scratch directories
+              run: |
+                arturo --no-color tests/lifetimes.art --manualReport
+                arturo --no-color src/app.art --path:tests --suffix:lifetimes.art
+                arturo --no-color example/scratch.spec.art
+                arturo --no-color src/app.art --path:example --suffix:scratch.spec.art
+
             - name: Test parallel file execution
               run: bash tests/parallel.sh
 

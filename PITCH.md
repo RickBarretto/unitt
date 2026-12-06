@@ -17,14 +17,14 @@ Within a file, ordinary cases keep their declaration order. Use `it.async` or `t
 
 ## Keep resource ownership in the test
 
-`lifetime` puts setup and cleanup in a single block, with `yield` marking where the case runs. Unitt checks that both halves are present when the fixture is declared and unwinds entered fixtures in reverse order, including after a test error. Fixtures that can fail partway through setup can initialize their resource bindings and guard cleanup, as in this example.
+`lifetime.each` puts setup and cleanup in a single block, with `resume` marking where the case runs. Plain `lifetime` shares a fixture across a suite or file. Unitt checks that both halves are present when the fixture is declared and unwinds entered fixtures in reverse order, including after a test error. Fixtures that can fail partway through setup can initialize their resource bindings and guard cleanup, as in this example.
 
 ```arturo
 describe "a connection" [
-    lifetime [
+    lifetime.each [
         connection: null
         connection: openConnection
-        yield
+        resume
         unless null? connection [closeConnection connection]
     ]
 
@@ -34,7 +34,7 @@ describe "a connection" [
 ]
 ```
 
-For a test that just needs somewhere to write, `scratch [ ... ]` provides a unique temporary directory as `dir` and removes it when the block finishes, including after a caught error. It leaves the working directory alone so parallel cases can each use their own files. Cleanup runs while the worker can still execute, so a forcefully cancelled worker can leave resources behind.
+For a test that just needs somewhere to write, `scratch [ ... ]` provides a unique temporary directory as `dir` and removes it when the block finishes, including after a caught error. Use `lifetime.each.scratch []` when the directory should last for the whole case. Both leave the working directory alone so parallel cases can each use their own files. Cleanup runs while the worker can still execute, so a forcefully cancelled worker can leave resources behind.
 
 ## What changes underneath
 
