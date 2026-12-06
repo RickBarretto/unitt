@@ -1,0 +1,83 @@
+; A frame owns its fixtures, pending tasks, and case results. A suite
+; inherits its parent frame through the DSL call scope.
+executionFrame: $[name :string parent :dictionary :null][
+    frame: lifetimeFrame name
+    frame\parent: parent
+    frame\pending: []
+    frame\results: []
+    frame
+]
+
+define :UnittRun [
+    init: method [][
+        this\root: executionFrame "the file" null
+        this\suites: []
+        this\reportedFailure: false
+    ]
+
+    payload: method [][
+        #[standalone: this\root\results specs: this\suites
+            reportedFailure: this\reportedFailure]
+    ]
+
+    completeSuite: method [frame :dictionary][
+        summary: #[description: frame\name tests: frame\results]
+        this\suites: this\suites ++ @[summary]
+    ]
+
+    drain: method [frame :dictionary][
+        pending: frame\pending
+        frame\pending: []
+        errors: new []
+        loop pending 'task [
+            result: wait task
+            switch (error? result) [
+                append 'errors result
+            ][
+                frame\results: frame\results ++ @[to :dictionary result]
+            ]
+        ]
+        unless empty? errors [
+            messages: map errors 'failure -> failure\message
+            throw.as: (first errors)\kind join.lines messages
+        ]
+    ]
+]
+
+currentFrame: $[run :UnittRun][
+    (set? 'unittSuiteFrame)? -> var 'unittSuiteFrame -> run\root
+]
+
+caseFixtures: $[frame :dictionary][
+    if null? frame\parent -> return frame\each
+    (caseFixtures frame\parent) ++ frame\each
+]
+
+caseFailed?: $[assertions :block][
+    some? assertions 'assertion -> not? last assertion
+]
+
+runCase: $[unittCase :UnittTest action :block fixtures :block async? :logical][
+    description: unittCase\description
+    skipped?: unittCase\skip? ?? false
+    _unittEmit "caseStarted" #[description: description skipped: skipped?]
+    unittFixtureFrame: lifetimeFrame description
+
+    failure: try [
+        unless skipped? [
+            loop fixtures 'unittFixture -> _unittEnter unittFixture unittFixtureFrame
+            switch (or? async? (not? empty? fixtures)) [
+                _unittEvaluate action
+            ][
+                do action
+            ]
+        ]
+    ]
+    cleanupErrors: _unittLeave unittFixtureFrame
+    failed?: or? (caseFailed? unittCase\assertions) (or? (error? failure) (not? empty? cleanupErrors))
+    _unittEmit "caseFinished" #[description: unittCase\description
+        skipped: unittCase\skip? ?? false failed: failed?
+        assertions: size unittCase\assertions]
+    _unittRaise failure cleanupErrors
+    unittCase
+]
