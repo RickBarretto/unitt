@@ -68,6 +68,17 @@ binary: "./bin/arturo"     ; Arturo Binary
 unitt
 ```
 
+### Running files in parallel
+
+Unitt runs up to four test files at a time and displays their results in path order.
+Use `unitt --jobs:1` if files share state or have to run in order. Use
+`unitt --fail-fast` to stop scheduling files after the first reported failure.
+On Windows, files already running finish before Unitt reports the result.
+On other platforms, Unitt cancels active workers.
+
+Set `jobs` or `failFast` in `config.art` or `unitt.toml` to change the defaults.
+CLI options take priority over `config.art`, then `unitt.toml`.
+
 ### Testing code
 
 A real example of tests:
