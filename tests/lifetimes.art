@@ -124,8 +124,12 @@ failure: try [
         it "cannot run after setup fails" [throw "Unexpected body."]
     ]
 ]
-ensure -> failure\message = join.lines ["setup error" "Cleanup failed: case cleanup error"
-                                       "Cleanup failed: shared cleanup error"]
+ensure -> failure\message = "Cleanup failed: shared cleanup error"
+runResult: unitt\results
+failedSuite: last runResult\tree\children
+failedCase: first failedSuite\children
+ensure -> failedCase\status = "error"
+ensure -> failedCase\errors = ["setup error" "Cleanup failed: case cleanup error"]
 ensure -> every? owned 'candidate -> not? exists? candidate
 
 failure: try [
@@ -140,4 +144,4 @@ ensure -> dir = fileDirectory
 
 unitt\report.keep 'minimal
 ensure -> directory? fileDirectory
-if key? args 'manualReport -> unitt\report 'full
+if key? args 'manualReport -> unitt\report.keep 'full

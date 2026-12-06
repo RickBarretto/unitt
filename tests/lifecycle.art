@@ -33,9 +33,7 @@ describe "outer suite" [
 
 caught: try [
     describe "interrupted suite" [
-        it "raises an error" [
-            throw "original error"
-        ]
+        throw "original error"
     ]
 ]
 ensure -> caught\message = "original error"
@@ -103,4 +101,8 @@ dualError: try [
     ]
 ]
 ensure -> contains? dualError\message "suite error"
-ensure -> contains? dualError\message "async error"
+finalTree: unitt\results
+lastSuite: last finalTree\tree\children
+erroredCase: first lastSuite\children
+ensure -> erroredCase\status = "error"
+ensure -> erroredCase\errors = ["async error"]

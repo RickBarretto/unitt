@@ -30,6 +30,9 @@ _finishFile: $[file :string prefix :string spool :null :string process][
             payload: read.json drop.times: (size prefix) first frames
             reportedFailure: true = payload\reportedFailure
             result: to :FileResult @[file payload\standalone payload\specs]
+            result\tree: payload\tree
+            result\counts: treeSummary result\tree
+            result\failed?: positive? (result\counts\failed + result\counts\error + result\counts\scopeErrors)
         ]
         if error? err -> result: null
     ]

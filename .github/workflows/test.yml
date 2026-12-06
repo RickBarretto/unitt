@@ -66,7 +66,11 @@ jobs:
                 arturo --no-color tests/api-names.art
                 arturo --no-color tests/cases.art
                 arturo --no-color tests/lifecycle.art
-                arturo --no-color src/app.art --path:tests --suffix:lifecycle.art
+                status=0
+                report=$(arturo --no-color src/app.art --path:tests --suffix:lifecycle.art 2>&1) || status=$?
+                printf '%s\n' "$report"
+                test "$status" -eq 1
+                printf '%s\n' "$report" | grep -Fx 'Some tests failed!'
                 test ! -e .unitt
 
             - name: Test asynchronous cases
@@ -77,7 +81,11 @@ jobs:
             - name: Test lifetimes and scratch directories
               run: |
                 arturo --no-color tests/lifetimes.art --manualReport
-                arturo --no-color src/app.art --path:tests --suffix:lifetimes.art
+                status=0
+                report=$(arturo --no-color src/app.art --path:tests --suffix:lifetimes.art 2>&1) || status=$?
+                printf '%s\n' "$report"
+                test "$status" -eq 1
+                printf '%s\n' "$report" | grep -Fx 'Some tests failed!'
                 arturo --no-color example/scratch.spec.art
                 arturo --no-color src/app.art --path:example --suffix:scratch.spec.art
 
