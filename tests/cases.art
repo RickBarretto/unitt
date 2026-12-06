@@ -1,0 +1,71 @@
+import ./{../src/unitt}!
+
+state: #[runs: [] resources: []]
+
+describe "word case table" [
+    lifetime.each [
+        resource: "case-" ++ to :string size state\resources
+        append 'state\resources resource
+        resume
+        append 'state\resources resource
+    ]
+
+    it.cases: #[
+        args: [word part]
+        rows: [["arturo" "Art"] ["unitt" "Unit"]]
+    ] "formats a word" [
+        append 'state\runs @[@[word part]]
+        expects -> (size word) >= (size part)
+    ]
+]
+
+test.cases: #[
+    args: [left right]
+    rows: [[2 3] [4 5]]
+] "adds a pair" [
+    expects -> left < right
+]
+
+it.async.cases: #[
+    args: [value]
+    rows: [[1] [2]]
+] "runs async rows" [
+    pause 1
+    expects -> value > 0
+]
+
+it.skip.cases: #[
+    args: [value]
+    rows: [[1] [2]]
+] "skips rows" [
+    throw "Skipped case row ran"
+]
+
+caught: try [
+    it.cases: #[args: [only] rows: [[1] [2 3]]] "rejects malformed rows" [
+        expects -> true
+    ]
+]
+ensure -> contains? caught\message "row"
+
+result: unitt\results
+ensure -> result\summary\total = 8
+ensure -> result\summary\passed = 6
+ensure -> result\summary\skipped = 2
+
+tableSpec: first select result\specs 'spec -> spec\description = "word case table"
+tableTests: tableSpec\tests
+ensure -> (size tableTests) = 2
+ensure -> every? tableTests 'case -> case\summary\passed = 1
+ensure -> (size unique state\resources) = 2
+ensure -> state\runs = [["arturo" "Art"] ["unitt" "Unit"]]
+ensure -> contains? tableTests\0\description "formats a word"
+ensure -> contains? tableTests\0\description "arturo"
+ensure -> contains? tableTests\0\description "Art"
+
+standaloneCases: (first result\standalone)\tests
+ensure -> (map standaloneCases 'example -> example\description) = [
+    "adds a pair [2 3]" "adds a pair [4 5]"
+    "runs async rows [1]" "runs async rows [2]"
+    "skips rows [1]" "skips rows [2]"
+]

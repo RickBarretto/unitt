@@ -64,6 +64,7 @@ jobs:
               run: |
                 arturo --version
                 arturo --no-color tests/api-names.art
+                arturo --no-color tests/cases.art
                 arturo --no-color tests/lifecycle.art
                 arturo --no-color src/app.art --path:tests --suffix:lifecycle.art
                 test ! -e .unitt

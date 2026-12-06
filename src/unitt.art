@@ -98,19 +98,16 @@ unittModule: [
 
     it: method.public [expectation :string action :block][
         options: attrs
-        skipped?: (key? options 'skip)? -> (options\skip ?? false) -> false
-        async?: (key? options 'async)? -> (options\async ?? false) -> false
-        caseValue: to.skip: skipped? :UnittTest @[expectation]!
         frame: currentFrame unittRun
-        fixtures: caseFixtures frame
-
-        switch (and? async? (not? skipped?)) [
-            task: do.async [runCase caseValue action fixtures true]
-            frame\pending: frame\pending ++ @[task]
+        switch (key? options 'cases) [
+            cases: options\cases
+            validateCases cases
+            loop cases\rows 'row [
+                name: expectation ++ " " ++ express row
+                scheduleCase unittRun frame name action options cases\args row
+            ]
         ][
-            unittRun\drain frame
-            result: runCase caseValue action fixtures false
-            frame\results: frame\results ++ @[to :dictionary result]
+            scheduleCase unittRun frame expectation action options [] []
         ]
     ]
 
