@@ -15,13 +15,28 @@ if standalone? ::
     ]
 
     settings: mergeSettings @[
-        if exists? "unitt.toml" -> to :FileSettings ["unitt.toml"]
-        if exists? "config.art" -> to :FileSettings ["config.art"]
-        to :CliSettings [args]
+        fileSettings "unitt.toml"
+        fileSettings "config.art"
+        args
     ]
 
     files: findTests settings\path settings\suffix
-    results: to :Result @[executeAll files settings\binary]
+    ensure.that: "No test found!" -> not? empty? files
+    print "Executing tests..."
+    outcomes: executeAll files settings\binary
+    lastOutcome: last outcomes
+
+    unless null? lastOutcome\error [
+        exitCode: lastOutcome\code
+        message: ~"Error running |lastOutcome\file|"
+        unless null? exitCode -> message: message ++ ~" (exit |exitCode|)"
+        print message ++ ":"
+        unless empty? lastOutcome\diagnostics -> print join.lines lastOutcome\diagnostics
+        print lastOutcome\error
+        panic.unstyled "Test file execution failed!"
+    ]
+
+    results: to :Result @[map outcomes 'outcome -> outcome\result]
 
     (settings\clean)? [
         print to :string do [results\clean]

@@ -8,7 +8,18 @@ findTests: $[at :string suffixedBy :string][
 _runFile: $[file :string binary :string][
     token: join.with: "-" @[random 100000000 999999999 random 100000000 999999999]
     prefix: "unitt-v1:" ++ token ++ ":"
-    process: execute.code.args: @[file "--unittResult:" ++ token] binary
+    process: null
+    launchError: try [
+        process: execute.code.args: @[file "--unittResult:" ++ token] binary
+    ]
+    if error? launchError [
+        return #[file: file
+                  result: null
+                  code: null
+                  diagnostics: []
+                  error: launchError\message]
+    ]
+
     lines: split.lines process\output
     frames: select lines 'line -> prefix? line prefix
 
@@ -23,20 +34,30 @@ _runFile: $[file :string binary :string][
         if error? err -> result: null
     ]
 
-    unless null? result [
-        if zero? process\code -> return result
-        if and? (process\code = 1) (and? reportedFailure result\failed?) -> return result
+    failure: (null? result)?
+        -> "Missing or invalid Unitt results."
+        -> null
+
+    if and? (null? failure) (not? zero? process\code) [
+        intentional: and? (process\code = 1) (and? reportedFailure result\failed?)
+        unless intentional -> failure: "The test process exited unsuccessfully."
     ]
 
-    print ~"Error running |file| (exit |process\code|):"
-    diagnostics: filter lines 'line -> prefix? line prefix
-    unless empty? diagnostics -> print join.lines diagnostics
-    if null? result -> print "Missing or invalid Unitt results."
-    panic.unstyled "Test file execution failed!"
+    #[file: file
+      result: result
+      code: process\code
+      diagnostics: (null? failure)?
+          -> []
+          -> filter lines 'line -> prefix? line prefix
+      error: failure]
 ]
 
 executeAll: $[tests :block binary :string][
-    ensure.that: "No test found!" -> not? empty? tests
-    print "Executing tests..."
-    map tests 'file -> _runFile file binary
+    outcomes: []
+    loop tests 'file [
+        outcome: _runFile file binary
+        outcomes: outcomes ++ @[outcome]
+        unless null? outcome\error -> break
+    ]
+    outcomes
 ]
