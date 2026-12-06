@@ -62,6 +62,7 @@ jobs:
 
             - name: Test result lifecycle
               run: |
+                arturo --version
                 arturo --no-color tests/lifecycle.art
                 arturo --no-color src/app.art --path:tests --suffix:lifecycle.art
                 test ! -e .unitt
