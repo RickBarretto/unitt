@@ -13,8 +13,17 @@
 ;; export: ['unitt 'test 'suite 'describe 'it 'assert 'expects 'lifetime 'scratch]
 
 import ./{api/result}!
+import ./{api/events}!
 import ./{api/spec}!
 import ./{api/lifecycle}!
+
+_unittTestFailed?: $[test :UnittTest][
+    not? empty? select test\assertions 'assertion -> not? last assertion
+]
+
+_unittTestsFailed?: $[tests :block][
+    not? empty? select tests 'test -> _unittTestFailed? test
+]
 
 define :Unitt [
     results: method [][
@@ -121,8 +130,13 @@ unittModule: [
         _unittSpec: to :UnittSpec @[description]!
         suiteScope: _unittScopeFrame description
         _unittScopes: this\_unittActiveScopes ++ @[suiteScope]
+        _unittEmit "suiteStarted" #[description: description]
         err: try [do actions]
-        _unittRaise err (_unittLeave suiteScope)
+        cleanupErrors: _unittLeave suiteScope
+        _unittEmit "suiteFinished" #[description: description
+            failed: or? (error? err) (_unittTestsFailed? _unittSpec\tests)
+            cleanupErrors: size cleanupErrors]
+        _unittRaise err cleanupErrors
         this\storage\specs: this\storage\specs ++ @[to :dictionary _unittSpec]
     ]
 
@@ -178,20 +192,29 @@ unittModule: [
         ;; }
 
         _unittCase: to :UnittTest [expectation]!
-        unless _unittCase\skip? ?? false [
-            scopes: this\_unittActiveScopes
-            fixtures: flatten.once map scopes 'scope -> scope\each
-            switch (empty? fixtures) [
-                do action
-            ][
-                caseScope: _unittScopeFrame expectation
-                err: try [
-                    loop fixtures 'fixture -> _unittEnter fixture caseScope
-                    _unittEvaluate action
+        _unittSkipped?: _unittCase\skip? ?? false
+        _unittEmit "caseStarted" #[description: expectation skipped: _unittSkipped?]
+        _unittError: try [
+            unless _unittSkipped? [
+                scopes: this\_unittActiveScopes
+                fixtures: flatten.once map scopes 'scope -> scope\each
+                switch (empty? fixtures) [
+                    do action
+                ][
+                    caseScope: _unittScopeFrame expectation
+                    err: try [
+                        loop fixtures 'fixture -> _unittEnter fixture caseScope
+                        _unittEvaluate action
+                    ]
+                    _unittRaise err (_unittLeave caseScope)
                 ]
-                _unittRaise err (_unittLeave caseScope)
             ]
         ]
+        _unittEmit "caseFinished" #[description: expectation
+            skipped: _unittSkipped?
+            failed: or? (error? _unittError) (_unittTestFailed? _unittCase)
+            assertions: size _unittCase\assertions]
+        if error? _unittError -> throw.as: _unittError\kind _unittError\message
 
         switch (set? '_unittSpec) [
             _unittSpec\test _unittCase

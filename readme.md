@@ -196,6 +196,41 @@ if standalone? [
 Temporary directories are removed after cleanup, including on caught errors.
 A worker that is forcibly terminated can leave its directories behind.
 
+### Lifecycle events
+
+Unitt publishes suite, case, and assertion notifications through Arturo's
+pub-sub system. Subscribe to the shared `unittEvent` event before declaring
+tests; handlers receive a dictionary with an `event` name and the fields shown
+below. Arturo runs event handlers on its next dispatcher tick.
+
+```arturo
+import {unitt}!
+
+on.with:'notice unittEvent [
+    if notice\event = "assertionFinished" [
+        print [notice\description notice\passed]
+    ]
+]
+
+describe "sample" [
+    it "passes" [expects -> 1 = 1]
+]
+```
+
+The event names are `suiteStarted`, `suiteFinished`, `caseStarted`,
+`caseFinished`, and `assertionFinished`. Payloads include descriptions,
+skip/failure state, assertion counts, and the rendered assertion expression
+where applicable. These notifications complement the result objects; they do
+not replace them.
+
+| Event | Payload fields |
+| --- | --- |
+| `suiteStarted` | `description` |
+| `suiteFinished` | `description`, `failed`, `cleanupErrors` |
+| `caseStarted` | `description`, `skipped` |
+| `caseFinished` | `description`, `skipped`, `failed`, `assertions` |
+| `assertionFinished` | `description`, `expression`, `passed` |
+
 ## Documentation
 
 ### *Compatibility*

@@ -1,4 +1,6 @@
 
+import ./{events}!
+
 define :UnittTest [
     init: method [description :string][
         this\description: description
@@ -22,6 +24,9 @@ define :UnittTest [
         display: this\eval expression
         result: equal? @expression @[true]
 
+        _unittEmit "assertionFinished" #[description: this\description
+            expression: display
+            passed: result]
         this\assertions: this\assertions ++ @[@[display result]]
     ]
 

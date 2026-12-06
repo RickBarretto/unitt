@@ -1,0 +1,32 @@
+import ./{../src/unitt}!
+
+events: new []
+on.with:'payload unittEvent [append 'events payload]
+
+describe "event notifications" [
+    it "publishes assertion results" [
+        expects -> 1 = 1
+    ]
+
+    it.skip: true "publishes skipped cases" [
+        expects -> false
+    ]
+]
+
+wait do.async [pause 10]
+
+types: map events 'item -> item\event
+ensure -> in? "suiteStarted" types
+ensure -> in? "suiteFinished" types
+ensure -> in? "caseStarted" types
+ensure -> in? "caseFinished" types
+ensure -> in? "assertionFinished" types
+
+passedAssertion: first select events 'item -> item\event = "assertionFinished"
+ensure -> passedAssertion\passed
+ensure -> and? (passedAssertion\description = "publishes assertion results")
+    (passedAssertion\expression = "1 = 1")
+
+started: select events 'item -> item\event = "caseStarted"
+skipped: first select started 'item -> item\skipped
+ensure -> skipped\description = "publishes skipped cases"
