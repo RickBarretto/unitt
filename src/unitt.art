@@ -17,12 +17,14 @@ import ./{api/events}!
 import ./{api/spec}!
 import ./{api/lifecycle}!
 
-_unittTestFailed?: $[test :UnittTest][
-    not? empty? select test\assertions 'assertion -> not? last assertion
+_unittTestFailed?: $[caseValue :UnittTest][
+    not? empty? select caseValue\assertions '_unittAssertionValue ->
+        not? last _unittAssertionValue
 ]
 
-_unittTestsFailed?: $[tests :block][
-    not? empty? select tests 'test -> _unittTestFailed? test
+_unittTestsFailed?: $[caseList :block][
+    not? empty? select caseList '_unittCaseValue ->
+        _unittTestFailed? _unittCaseValue
 ]
 
 define :Unitt [
@@ -194,27 +196,24 @@ unittModule: [
         _unittCase: to :UnittTest [expectation]!
         _unittSkipped?: _unittCase\skip? ?? false
         _unittEmit "caseStarted" #[description: expectation skipped: _unittSkipped?]
-        _unittError: try [
-            unless _unittSkipped? [
-                scopes: this\_unittActiveScopes
-                fixtures: flatten.once map scopes 'scope -> scope\each
-                switch (empty? fixtures) [
-                    do action
-                ][
-                    caseScope: _unittScopeFrame expectation
-                    err: try [
-                        loop fixtures 'fixture -> _unittEnter fixture caseScope
-                        _unittEvaluate action
-                    ]
-                    _unittRaise err (_unittLeave caseScope)
+        unless _unittSkipped? [
+            scopes: this\_unittActiveScopes
+            fixtures: flatten.once map scopes 'scope -> scope\each
+            switch (empty? fixtures) [
+                do action
+            ][
+                caseScope: _unittScopeFrame expectation
+                err: try [
+                    loop fixtures 'fixture -> _unittEnter fixture caseScope
+                    _unittEvaluate action
                 ]
+                _unittRaise err (_unittLeave caseScope)
             ]
         ]
         _unittEmit "caseFinished" #[description: expectation
             skipped: _unittSkipped?
-            failed: or? (error? _unittError) (_unittTestFailed? _unittCase)
+            failed: _unittTestFailed? _unittCase
             assertions: size _unittCase\assertions]
-        if error? _unittError -> throw.as: _unittError\kind _unittError\message
 
         switch (set? '_unittSpec) [
             _unittSpec\test _unittCase
