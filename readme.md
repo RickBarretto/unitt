@@ -79,6 +79,34 @@ On other platforms, Unitt cancels active workers.
 Set `jobs` or `failFast` in `config.art` or `unitt.toml` to change the defaults.
 CLI options take priority over `config.art`, then `unitt.toml`.
 
+### Asynchronous cases
+
+Use `it.async` or `test.async` for independent cases that wait on I/O. They run
+as Arturo cooperative tasks, so I/O-bound cases can overlap within one file;
+CPU-bound cases still run serially. Each case keeps its own assertion record
+and per-case fixture lifecycle. Results stay in declaration order. A regular
+case, suite end, or report waits for earlier async cases to finish.
+
+```arturo
+describe "two requests" [
+    it.async "loads the first resource" [
+        task: request.async "https://example.com/one" #[]
+        response: wait task
+        expects -> response\status = 200
+    ]
+
+    it.async "loads the second resource" [
+        task: request.async "https://example.com/two" #[]
+        response: wait task
+        expects -> response\status = 200
+    ]
+]
+```
+
+Arturo copies the surrounding scope when each task starts. Treat mutable
+objects shared between cases as shared state; use distinct values and fixtures
+when cases need isolation.
+
 ### Testing code
 
 A real example of tests:
