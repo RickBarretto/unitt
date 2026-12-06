@@ -50,3 +50,57 @@ ensure -> final\summary\skipped = 1
 ensure -> (first final\standalone)\summary\passed = 2
 ensure -> (map final\specs 'spec -> spec\description) = ["inner suite" "outer suite"]
 ensure -> standalone\summary\passed = 1
+
+trace: #[steps: []]
+describe "parent after an interrupted child" [
+    lifetime.each [
+        append 'trace\steps "parent setup"
+        resume
+        append 'trace\steps "parent cleanup"
+    ]
+
+    innerError: try [
+        describe "interrupted child" [
+            lifetime [
+                append 'trace\steps "child setup"
+                resume
+                append 'trace\steps "child cleanup"
+            ]
+            it.async "finishes before suite cleanup" [
+                pause 10
+                append 'trace\steps "async body"
+                expects -> "async assertion" = "async assertion"
+            ]
+            throw "child error"
+        ]
+    ]
+    ensure -> innerError\message = "child error"
+
+    describe "sibling after the error" [
+        it "uses the restored parent fixture and scope" [
+            expects -> trace\steps = [
+                "child setup"
+                "parent setup"
+                "async body"
+                "parent cleanup"
+                "child cleanup"
+                "parent setup"
+            ]
+        ]
+    ]
+]
+ensure -> (last trace\steps) = "parent cleanup"
+afterError: unitt\results
+ensure -> afterError\summary\failed = 0
+
+dualError: try [
+    describe "preserves suite and async errors" [
+        it.async "fails while the suite body fails" [
+            pause 1
+            throw "async error"
+        ]
+        throw "suite error"
+    ]
+]
+ensure -> contains? dualError\message "suite error"
+ensure -> contains? dualError\message "async error"
