@@ -5,6 +5,7 @@ import ./{api/settings}!
 ; API imports
 import ./{api/execute}!
 import ./{api/result}!
+import ./{api/terminal}!
 
 
 if standalone? ::
@@ -20,36 +21,42 @@ if standalone? ::
         args
     ]
 
+    if key? args 'reporter [
+        ensure.that: "The available reporter is terminal." -> "terminal" = to :string args\reporter
+    ]
+
     files: findTests settings\path settings\suffix
     ensure.that: "No test found!" -> not? empty? files
-    print "Executing tests..."
     run: executeAll files settings\binary settings\jobs settings\failFast
-    errors: select run\outcomes 'outcome -> not? null? outcome\error
-    loop errors 'outcome [
-        exitCode: outcome\code
-        message: ~"Error running |outcome\file|"
-        unless null? exitCode -> message: message ++ ~" (exit |exitCode|)"
-        print message ++ ":"
-        unless empty? outcome\diagnostics -> print join.lines outcome\diagnostics
-        print outcome\error
+    mode: "simple"
+    if or? settings\clean (key? args "failed-only") -> mode: "failures"
+    if key? args 'output -> mode: to :string args\output
+    icons?: key? args 'icons
+    color?: and? terminal\tty? (positive? terminal\colors)
+    reports: new []
+    fatal?: false
+    failed?: false
+    loop run\outcomes 'outcome [
+        tree: #[children: [] errors: []]
+        messages: new []
+        unless null? outcome\result [
+            tree: outcome\result\tree
+            counts: outcome\result\counts
+            fatal?: or? fatal? (positive? (counts\error + counts\scopeErrors))
+            failed?: or? failed? (positive? counts\failed)
+        ]
+        unless null? outcome\error [
+            fatal?: true
+            append 'messages outcome\error
+            unless null? outcome\code -> append 'messages ~"Process exit code |outcome\code|"
+            append 'messages outcome\diagnostics
+        ]
+        append 'reports @[#[filename: outcome\file tree: tree errors: messages]]
     ]
-
-    completed: select run\outcomes 'outcome -> null? outcome\error
-    results: to :Result @[map completed 'outcome -> outcome\result]
-
-    (settings\clean)? [
-        print to :string do [results\clean]
-    ][
-        print to :string results
-    ]
+    print renderTerminal reports mode icons? color?
 
     if or? (positive? run\cancelled) (positive? run\unstarted) [
         print ~"Stopped early (|run\cancelled| cancelled, |run\unstarted| not started)."
     ]
-    print to :string results\summary
-    unless empty? errors -> panic.unstyled "Test file execution failed!"
-
-    if and? (not? settings\silent) 
-            (results\failed?) 
-        -> panic.unstyled "Some tests failed!"
-
+    if fatal? -> panic.unstyled "Test file execution failed!"
+    if and? (not? settings\silent) failed? -> panic.unstyled "Some tests failed!"

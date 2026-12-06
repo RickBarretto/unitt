@@ -18,6 +18,7 @@ import ./{api/result}!
 import ./{api/test}!
 import ./{api/lifecycle}!
 import ./{api/run}!
+import ./{api/terminal}!
 
 unittRun: to :UnittRun []!
 
@@ -39,16 +40,15 @@ define :Unitt [
     ]
 
     report: method [what :literal][
-        ensure -> in? what ['full 'minimal]
-        keep?: (attr 'keep) ?? false
+        options: attrs
+        keep?: and? (key? options 'keep) [true = options\keep]
+        icons?: and? (key? options 'icons) [true = options\icons]
+        mode: to :string what
+        if mode = "minimal" -> mode: "failures"
         unless keep? -> finishFile
         result: this\results
-
-        case what [
-            'full [print to :string do [result]]
-            'minimal [print to :string do [result\clean]]
-        ]
-        print to :string result\summary
+        color?: and? terminal\tty? (positive? terminal\colors)
+        print renderTerminal @[#[filename: "" tree: result\tree errors: []]] mode icons? color?
 
         unless keep? [
             if result\failed? [
