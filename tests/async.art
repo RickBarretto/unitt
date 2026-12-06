@@ -1,0 +1,51 @@
+import ./{../src/unitt}!
+
+state: #[events: []]
+
+describe "asynchronous cases" [
+    lifetime.each [
+        resource: _unittCase\description
+        resume
+        append 'state\events resource ++ " cleaned"
+    ]
+
+    it.async "long case" [
+        append 'state\events "long started"
+        pause 20
+        append 'state\events "long finished"
+        expects -> true
+    ]
+
+    test.async "short case" [
+        append 'state\events "short started"
+        pause 1
+        append 'state\events "short finished"
+        assert -> true
+    ]
+
+    it "joins earlier cases before continuing synchronously" [
+        expects -> state\events = [
+            "long started"
+            "short started"
+            "short finished"
+            "short case cleaned"
+            "long finished"
+            "long case cleaned"
+        ]
+    ]
+]
+
+describe "suite boundary" [
+    it.async "finishes before the suite is reported" [
+        expects -> true
+    ]
+]
+
+test.async "file boundary" [
+    expects -> true
+]
+
+_unittFinishFile
+result: unitt\results
+ensure -> result\summary\total = 5
+ensure -> result\summary\failed = 0
