@@ -222,7 +222,7 @@ define :Result [
 
         this\files: files
         this\summary: summary
-        this\failed?: this\summary\failed > 0
+        this\failed?: some? files 'file -> file\failed?
     ]
 
     clean: method [][
@@ -240,4 +240,34 @@ define :Result [
             | join.with: "\n\n\n\n"
             | append "\n" 
     ]
+]
+
+; Summaries count cases, assertions, and scope errors independently.
+summarizeTree: $[tree :dictionary totals :dictionary][
+    totals\scopeErrors: totals\scopeErrors + size tree\errors
+    loop tree\children 'node [
+        unless null? node [
+            switch (node\kind = "case") [
+                statusKey: to :literal node\status
+                set totals statusKey ((get totals statusKey) + 1)
+                totals\tests: totals\tests + 1
+                loop node\assertions 'assertion [
+                    switch (last assertion) [
+                        inc 'totals\assertionsPassed
+                    ][
+                        inc 'totals\assertionsFailed
+                    ]
+                ]
+            ][
+                summarizeTree node totals
+            ]
+        ]
+    ]
+]
+
+treeSummary: $[tree :dictionary][
+    counts: #[tests: 0 passed: 0 failed: 0 error: 0 skipped: 0 pending: 0
+        assertionsPassed: 0 assertionsFailed: 0 scopeErrors: 0]
+    summarizeTree tree counts
+    counts
 ]

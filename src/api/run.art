@@ -5,6 +5,7 @@ executionFrame: $[name :string parent :dictionary :null][
     frame\parent: parent
     frame\pending: []
     frame\results: []
+    frame\tree: #[kind: "suite" description: name children: [] errors: []]
     frame
 ]
 
@@ -17,7 +18,7 @@ define :UnittRun [
 
     payload: method [][
         #[standalone: this\root\results specs: this\suites
-            reportedFailure: this\reportedFailure]
+            reportedFailure: this\reportedFailure tree: this\root\tree]
     ]
 
     completeSuite: method [frame :dictionary][
@@ -28,18 +29,14 @@ define :UnittRun [
     drain: method [frame :dictionary][
         pending: frame\pending
         frame\pending: []
-        errors: new []
-        loop pending 'task [
-            result: wait task
-            switch (error? result) [
-                append 'errors result
-            ][
-                frame\results: frame\results ++ @[to :dictionary result]
+        loop pending 'entry [
+            result: wait entry\task
+            if error? result [
+                result: #[kind: "case" description: entry\description status: "error"
+                    assertions: [] errors: @[result\message]]
             ]
-        ]
-        unless empty? errors [
-            messages: map errors 'failure -> failure\message
-            throw.as: (first errors)\kind join.lines messages
+            set frame\tree\children entry\index result
+            frame\results: frame\results ++ @[#[description: result\description assertions: result\assertions]]
         ]
     ]
 ]
@@ -81,8 +78,17 @@ runCase: $[unittCase :UnittTest unittAction :block unittFixtures :block unittAsy
     _unittEmit "caseFinished" #[description: unittCase\description
         skipped: unittCase\skip? ?? false failed: failed?
         assertions: size unittCase\assertions]
-    _unittRaise failure cleanupErrors
-    unittCase
+    status: "passed"
+    errors: map cleanupErrors 'problem -> "Cleanup failed: " ++ problem\message
+    if error? failure -> errors: prepend errors @[failure\message]
+    when [
+        unittSkipped? -> status: "skipped"
+        not? empty? errors -> status: "error"
+        failed? -> status: "failed"
+        empty? unittCase\assertions -> status: "pending"
+    ]
+    #[kind: "case" description: unittCase\description status: status
+        assertions: unittCase\assertions errors: errors]
 ]
 
 scheduleCase: $[run :UnittRun frame :dictionary description :string action :block options :dictionary arguments :block row :block][
@@ -92,12 +98,15 @@ scheduleCase: $[run :UnittRun frame :dictionary description :string action :bloc
     fixtures: caseFixtures frame
 
     switch (and? async? (not? skipped?)) [
+        index: size frame\tree\children
+        frame\tree\children: frame\tree\children ++ @[null]
         task: do.async [runCase caseValue action fixtures true arguments row]
-        frame\pending: frame\pending ++ @[task]
+        frame\pending: frame\pending ++ @[#[task: task index: index description: description]]
     ][
         run\drain frame
         result: runCase caseValue action fixtures false arguments row
-        frame\results: frame\results ++ @[to :dictionary result]
+        frame\results: frame\results ++ @[#[description: result\description assertions: result\assertions]]
+        frame\tree\children: frame\tree\children ++ @[result]
     ]
 ]
 

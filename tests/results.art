@@ -1,0 +1,19 @@
+import ./{../src/unitt}!
+
+describe "outer" [
+    describe "inner" [
+        it.async "passes" [pause 10 expects -> true]
+        it.async "fails" [expects -> false]
+        it "errors after an assertion" [expects -> true throw "case error"]
+        it.skip "skips" [throw "unexpected"]
+        it "is pending" []
+    ]
+]
+result: unitt\results
+cases: result\tree\children\0\children\0\children
+ensure -> (map cases 'entry -> entry\status) = ["passed" "failed" "error" "skipped" "pending"]
+ensure -> result\counts\tests = 5
+ensure -> result\counts\assertionsPassed = 2
+ensure -> result\counts\assertionsFailed = 1
+ensure -> cases\2\errors = ["case error"]
+ensure -> result\failed?
