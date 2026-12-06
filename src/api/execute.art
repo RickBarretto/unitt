@@ -59,12 +59,12 @@ _startFile: $[file :string index :integer binary :string][
     process: null
     arguments: @[file "--unittResult:" ++ token]
     launchError: try [
-        switch (sys\os = "windows") [
+        switch (sys\os = 'windows) [
             ; Isolated tasks crash on the Windows nightly. Redirect the output
             ; so the async subprocess can finish without filling its pipe.
             spool: join.path @[path\temp "unitt-" ++ token ++ ".out"]
-            command: {>"} ++ spool ++ {" 2>&1 "} ++ binary ++ {"}
-            process: execute.async.code.args: arguments command
+            command: {cmd.exe /d /s /c ">"} ++ spool ++ {" 2>&1 "} ++ binary ++ {" "} ++ file ++ {" --unittResult:}
+            process: execute.async.code command ++ token ++ {"}
         ][
             command: "exec '" ++ (replace binary "'" {'"'"'}) ++ "'"
             ; Synchronous capture drains large output inside the isolated worker.
@@ -75,13 +75,23 @@ _startFile: $[file :string index :integer binary :string][
         ]
     ]
 
-    ; Tag the completion because wait.any returns values in completion order.
-    completion: do.async.lazy [
-        completed: (error? launchError)? -> launchError -> wait process
-        @[index file prefix spool completed]
+    #[
+        index: index
+        file: file
+        prefix: prefix
+        spool: spool
+        process: (error? launchError)? -> launchError -> process
     ]
+]
 
-    #[index: index process: process completion: completion]
+_workerFinished?: $[worker][
+    (:task = type worker\process)? -> finished? worker\process -> true
+]
+
+_workerOutcome: $[worker][
+    process: worker\process
+    if :task = type process -> process: wait process
+    _finishFile worker\file worker\prefix worker\spool process
 ]
 
 executeAll: $[tests :block binary :string jobs :integer failFast :logical][
@@ -97,9 +107,16 @@ executeAll: $[tests :block binary :string jobs :integer failFast :logical][
             inc 'next
         ]
 
-        [index file prefix spool process]: first wait.any: 1 map active 'worker -> worker\completion
-        active: filter active 'worker -> worker\index = index
-        outcome: (_finishFile file prefix spool process) ?? _fileError file "The test process was cancelled."
+        ready: select active 'worker -> _workerFinished? worker
+        if empty? ready [
+            discard wait.any: 1 map active 'worker -> worker\process
+            ready: select active 'worker -> _workerFinished? worker
+        ]
+
+        worker: first ready
+        index: worker\index
+        active: filter active 'candidate -> candidate\index = index
+        outcome: (_workerOutcome worker) ?? _fileError worker\file "The test process was cancelled."
         set outcomes index outcome
 
         failing: not? null? outcome\error
@@ -109,21 +126,16 @@ executeAll: $[tests :block binary :string jobs :integer failFast :logical][
 
         if and? failFast failing [
             ; Windows only terminates the task process, leaving its child alive.
-            if sys\os <> "windows" [
+            if sys\os <> 'windows [
                 loop active 'worker [
-                    unless null? worker\process [
-                        unless finished? worker\process -> cancel worker\process
-                    ]
+                    unless _workerFinished? worker -> cancel worker\process
                 ]
             ]
-            if not? empty? active [
-                completions: wait.all map active 'worker -> worker\completion
-                loop completions 'completion [
-                    [index file prefix spool process]: completion
-                    (null? process)?
-                        -> inc 'cancelled
-                        -> set outcomes index _finishFile file prefix spool process
-                ]
+            loop active 'worker [
+                outcome: _workerOutcome worker
+                (null? outcome)?
+                    -> inc 'cancelled
+                    -> set outcomes worker\index outcome
             ]
             break
         ]
