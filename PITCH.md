@@ -45,15 +45,17 @@ Data-driven cases compose with `it`/`test` through an attribute, preserving the 
 it.cases: #[
     args: [word part]
     rows: [
-        ["arturo" "Art"]
+        ["Arturo" "Art"]
         ["arturo" "t"]
-        ["century" "Ⅹ"]
+        ["Ⅹ century" "Ⅹ"]
         ["friendship" "ship"]
     ]
 ] "string contains substrings" [
     expects -> contains? word part
 ]
 ```
+
+Bind row values to the words in `args` before each case's fixtures run. Each row must have exactly one value per argument. Unitt checks the whole table before starting a row. `.cases` composes with `.async` and `.skip`.
 
 ## What changes underneath
 

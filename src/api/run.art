@@ -57,19 +57,22 @@ caseFailed?: $[assertions :block][
     some? assertions 'assertion -> not? last assertion
 ]
 
-runCase: $[unittCase :UnittTest action :block fixtures :block async? :logical][
-    description: unittCase\description
-    skipped?: unittCase\skip? ?? false
-    _unittEmit "caseStarted" #[description: description skipped: skipped?]
-    unittFixtureFrame: lifetimeFrame description
+runCase: $[unittCase :UnittTest unittAction :block unittFixtures :block unittAsync? :logical unittArgs :block unittRow :block][
+    unittDescription: unittCase\description
+    unittSkipped?: unittCase\skip? ?? false
+    _unittEmit "caseStarted" #[description: unittDescription skipped: unittSkipped?]
+    unittFixtureFrame: lifetimeFrame unittDescription
 
     failure: try [
-        unless skipped? [
-            loop fixtures 'unittFixture -> _unittEnter unittFixture unittFixtureFrame
-            switch (or? async? (not? empty? fixtures)) [
-                _unittEvaluate action
+        unless unittSkipped? [
+            loop.with:'unittIndex unittArgs 'unittArg [
+                let (to :literal unittArg) unittRow\[unittIndex]
+            ]
+            loop unittFixtures 'unittFixture -> _unittEnter unittFixture unittFixtureFrame
+            switch (or? unittAsync? (not? empty? unittFixtures)) [
+                _unittEvaluate unittAction
             ][
-                do action
+                do unittAction
             ]
         ]
     ]
@@ -80,4 +83,35 @@ runCase: $[unittCase :UnittTest action :block fixtures :block async? :logical][
         assertions: size unittCase\assertions]
     _unittRaise failure cleanupErrors
     unittCase
+]
+
+scheduleCase: $[run :UnittRun frame :dictionary description :string action :block options :dictionary arguments :block row :block][
+    skipped?: (key? options 'skip)? -> (options\skip ?? false) -> false
+    async?: (key? options 'async)? -> (options\async ?? false) -> false
+    caseValue: to.skip: skipped? :UnittTest @[description]!
+    fixtures: caseFixtures frame
+
+    switch (and? async? (not? skipped?)) [
+        task: do.async [runCase caseValue action fixtures true arguments row]
+        frame\pending: frame\pending ++ @[task]
+    ][
+        run\drain frame
+        result: runCase caseValue action fixtures false arguments row
+        frame\results: frame\results ++ @[to :dictionary result]
+    ]
+]
+
+validateCases: $[cases :any][
+    ensure.that: ".cases expects a dictionary with args and rows blocks." ->
+        and? (dictionary? cases) [
+            and? (key? cases 'args) (key? cases 'rows)
+        ]
+    ensure.that: ".cases args must be distinct words." ->
+        and? (block? cases\args) [
+            and? (every? cases\args => word?) ((size unique cases\args) = size cases\args)
+        ]
+    ensure.that: ".cases rows must be blocks with one value per argument." ->
+        and? (block? cases\rows) [
+            every? cases\rows 'row -> and? (block? row) [(size row) = size cases\args]
+        ]
 ]
