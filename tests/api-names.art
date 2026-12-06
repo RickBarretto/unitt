@@ -1,0 +1,21 @@
+import ./{../src/unitt}!
+
+describe "canonical RSpec names" [
+    it "runs with expects" [
+        expects -> true
+    ]
+]
+
+suite "compatibility aliases" [
+    test "runs with assert" [
+        assert -> true
+    ]
+]
+
+result: unitt\results
+ensure -> result\summary\total = 2
+ensure -> result\summary\passed = 2
+ensure -> (map result\specs 'spec -> spec\description) = [
+    "canonical RSpec names"
+    "compatibility aliases"
+]
