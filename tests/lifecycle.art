@@ -8,12 +8,15 @@ it.skip "does not execute its body" [
 ]
 
 it.skip: false "executes when the condition is false" [
-    expects -> true
+    value: 1
+    assert.to: 'equal? @[2 add value 1]
 ]
 
 standalone: unitt\results
 ensure -> standalone\summary\passed = 1
 ensure -> standalone\summary\skipped = 1
+cases: (first standalone\standalone)\tests
+ensure -> cases\1\assertions\0\expression = "equal? 2 2"
 
 describe "outer suite" [
     localValue: 42
