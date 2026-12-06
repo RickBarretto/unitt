@@ -1,0 +1,13 @@
+import ./{../src/unitt}!
+import ./{plugins/progress}!
+import ./{plugins/bdd}!
+
+scenario "adding values" [
+    given [left: 20 right: 22]
+    act [actual: left + right]
+    then -> actual = 42
+]
+
+; Let Arturo dispatch the queued lifecycle notifications before the final report.
+wait do.async [pause 1]
+unitt\report.keep 'full

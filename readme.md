@@ -231,6 +231,28 @@ not replace them.
 | `caseFinished` | `description`, `skipped`, `failed`, `assertions` |
 | `assertionFinished` | `description`, `expression`, `passed` |
 
+### Small plugins
+
+Plugins can be ordinary Arturo files imported before the test declarations.
+The progress reporter below adds its own output from lifecycle events. Run the
+standalone example with `arturo example/plugin-demo.art` to see it alongside
+Unitt's regular report.
+
+```arturo
+import ./{../src/unitt}!
+import ./{plugins/progress}!
+```
+
+The `example/plugins/bdd.art` file shows a small BDD vocabulary: `scenario`
+delegates to `it`, while `given` and `act` run setup/action blocks and `then`
+records an assertion through `expects`. BDD syntax is an adapter over the
+existing test API; it doesn't need to reimplement result collection or
+fixture handling.
+
+The current event interface is observational. A plugin can add progress or
+custom output, but it cannot yet replace Unitt's built-in final report or
+change the test result.
+
 ## Documentation
 
 ### *Compatibility*
