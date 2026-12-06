@@ -48,7 +48,7 @@ run() {
 touch requireOverlap
 run --jobs:2
 order=$(tr -d '\r' < report |
-    sed -n -e 's/.*- slow pass$/a/p' -e 's/.*- fast failure$/b/p' -e 's/.*- verbose pass$/c/p')
+    sed -n -e 's/.*PASS  *slow pass$/a/p' -e 's/.*FAIL  *fast failure$/b/p' -e 's/.*PASS  *verbose pass$/c/p')
 test "$order" = "$(printf 'a\nb\nc')"
 test -e c.started
 test ! -e .unitt

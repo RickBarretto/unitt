@@ -1,0 +1,82 @@
+terminalStatus: $[status :string icons? :logical color? :logical][
+    styles: #[
+        passed: ["PASS" "✅" "32"]
+        failed: ["FAIL" "❌" "31"]
+        error: ["ERROR" "⚠️ " "31"]
+        skipped: ["SKIP" "⏭️ " "2"]
+        pending: ["PENDING" "⏳" "33"]
+    ]
+    style: get styles (to :literal status)
+    label: pad.right style\0 8
+    if color? -> label: "\e[" ++ style\2 ++ "m" ++ label ++ "\e[0m"
+    if icons? -> label: style\1 ++ " " ++ label
+    label
+]
+
+terminalRows: $[tree :dictionary mode :string icons? :logical color? :logical depth :integer][
+    lines: new []
+    margin: repeat "  " depth
+    loop tree\children 'node [
+        unless null? node [
+            switch (node\kind = "case") [
+                if or? (mode <> "failures") (in? node\status ["failed" "error"]) [
+                    tag: terminalStatus node\status icons? color?
+                    append 'lines margin ++ tag ++ node\description
+                    loop node\assertions 'assertion [
+                        passed?: last assertion
+                        if or? (mode = "full") (not? passed?) [
+                            label: ""
+                            if mode = "full" [
+                                status: (passed?)? -> "passed" -> "failed"
+                                label: terminalStatus status icons? color?
+                            ]
+                            append 'lines margin ++ "  " ++ label ++ first assertion
+                        ]
+                    ]
+                    if and? (mode = "full") (node\status = "pending") [
+                        append 'lines margin ++ "  No assertions ran"
+                    ]
+                    loop node\errors 'message -> append 'lines margin ++ "  " ++ message
+                ]
+            ][
+                children: terminalRows node mode icons? color? (depth + 1)
+                if or? (mode <> "failures") (not? empty? children) [
+                    append 'lines margin ++ node\description
+                    append 'lines children
+                ]
+            ]
+        ]
+    ]
+    loop tree\errors 'message [
+        tag: terminalStatus "error" icons? color?
+        append 'lines margin ++ tag ++ message
+    ]
+    lines
+]
+
+renderTerminal: $[files :block mode :string icons? :logical color? :logical][
+    ensure.that: "Output must be simple, full, or failures." -> in? mode ["simple" "full" "failures"]
+    lines: new []
+    counts: treeSummary #[children: [] errors: []]
+    loop files 'file [
+        summarizeTree file\tree counts
+        counts\scopeErrors: counts\scopeErrors + size file\errors
+        rows: terminalRows file\tree mode icons? color? 1
+        loop file\errors 'message [
+            tag: terminalStatus "error" icons? color?
+            append 'rows "  " ++ tag ++ message
+        ]
+        unless empty? rows [
+            unless empty? file\filename -> append 'lines file\filename
+            append 'lines rows
+        ]
+    ]
+    assertions: counts\assertionsPassed + counts\assertionsFailed
+    unless empty? lines -> append 'lines ""
+    append 'lines @[
+        ~"|counts\tests| tests       |counts\passed| passed · |counts\failed| failed · |counts\error| error · |counts\skipped| skipped · |counts\pending| pending"
+        ~"|assertions| assertions  |counts\assertionsPassed| passed · |counts\assertionsFailed| failed"
+    ]
+    if positive? counts\scopeErrors -> append 'lines ~"|counts\scopeErrors| suite or file errors"
+    join.lines lines
+]
