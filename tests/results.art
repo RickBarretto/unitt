@@ -17,3 +17,17 @@ ensure -> result\counts\assertionsPassed = 2
 ensure -> result\counts\assertionsFailed = 1
 ensure -> cases\2\errors = ["case error"]
 ensure -> result\failed?
+
+reports: @[#[filename: "example.art" tree: result\tree errors: []]]
+simple: renderTerminal reports "simple" false false
+full: renderTerminal reports "full" true true
+failures: renderTerminal reports "failures" false false
+ensure -> contains? simple "  outer\n    inner"
+ensure -> contains? simple "ERROR   errors after an assertion"
+ensure -> contains? full "✅"
+ensure -> contains? full "\e[32m"
+ensure -> not? contains? simple "\e["
+ensure -> not? contains? failures "PENDING"
+ensure -> contains? failures "  outer\n    inner"
+ensure -> (last split.lines simple) = last split.lines failures
+ensure -> (last split.lines full) = last split.lines failures

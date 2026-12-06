@@ -1,10 +1,2 @@
-========== Summary ==========
-
-  ⏏️   TOTAL: 162 assertions
-  ✅  PASSED: 154 assertions
-  ⏩ SKIPPED: 5 assertions
-  ❌  FAILED: 3 assertions
-
-========== ======= ==========
-
-Some tests failed!
+77 tests       69 passed · 3 failed · 0 error · 2 skipped · 3 pending
+157 assertions  154 passed · 3 failed
