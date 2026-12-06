@@ -9,11 +9,18 @@ _fileError: $[file :string message :string][
     #[file: file result: null code: null diagnostics: [] error: message]
 ]
 
-_finishFile: $[file :string prefix :string process][
+_finishFile: $[file :string prefix :string spool :null :string process][
+    captured: null
+    if string? spool [
+        if exists? spool [
+            captured: read.file spool
+            delete spool
+        ]
+    ]
     if error? process -> return _fileError file process\message
     if null? process -> return null
 
-    lines: split.lines process\output
+    lines: split.lines captured ?? process\output
     frames: select lines 'line -> prefix? line prefix
 
     result: null
@@ -48,24 +55,30 @@ _finishFile: $[file :string prefix :string process][
 _startFile: $[file :string index :integer binary :string][
     token: join.with: "-" @[random 100000000 999999999 random 100000000 999999999]
     prefix: "unitt-v1:" ++ token ++ ":"
-    command: (sys\os = "windows")?
-        -> {"} ++ binary ++ {"}
-        -> "exec '" ++ (replace binary "'" {'"'"'}) ++ "'"
-
-    ; Capture output synchronously inside the isolated task. The nightly's
-    ; async subprocess waits for exit before draining stdout.
-    code: new [execute.code.args: [] ""]
-    set code 3 @[file "--unittResult:" ++ token]
-    set code 4 command
+    spool: null
     process: null
+    arguments: @[file "--unittResult:" ++ token]
     launchError: try [
-        process: do.async.isolated code
+        switch (sys\os = "windows") [
+            ; Isolated tasks crash on the Windows nightly. Redirect the output
+            ; so the async subprocess can finish without filling its pipe.
+            spool: join.path @[path\temp "unitt-" ++ token ++ ".out"]
+            command: {>"} ++ spool ++ {" 2>&1 "} ++ binary ++ {"}
+            process: execute.async.code.args: arguments command
+        ][
+            command: "exec '" ++ (replace binary "'" {'"'"'}) ++ "'"
+            ; Synchronous capture drains large output inside the isolated worker.
+            code: new [execute.code.args: [] ""]
+            set code 3 arguments
+            set code 4 command
+            process: do.async.isolated code
+        ]
     ]
 
     ; Tag the completion because wait.any returns values in completion order.
     completion: do.async.lazy [
         completed: (error? launchError)? -> launchError -> wait process
-        @[index file prefix completed]
+        @[index file prefix spool completed]
     ]
 
     #[index: index process: process completion: completion]
@@ -84,9 +97,9 @@ executeAll: $[tests :block binary :string jobs :integer failFast :logical][
             inc 'next
         ]
 
-        [index file prefix process]: first wait.any: 1 map active 'worker -> worker\completion
+        [index file prefix spool process]: first wait.any: 1 map active 'worker -> worker\completion
         active: filter active 'worker -> worker\index = index
-        outcome: (_finishFile file prefix process) ?? _fileError file "The test process was cancelled."
+        outcome: (_finishFile file prefix spool process) ?? _fileError file "The test process was cancelled."
         set outcomes index outcome
 
         failing: not? null? outcome\error
@@ -106,10 +119,10 @@ executeAll: $[tests :block binary :string jobs :integer failFast :logical][
             if not? empty? active [
                 completions: wait.all map active 'worker -> worker\completion
                 loop completions 'completion [
-                    [index file prefix process]: completion
+                    [index file prefix spool process]: completion
                     (null? process)?
                         -> inc 'cancelled
-                        -> set outcomes index _finishFile file prefix process
+                        -> set outcomes index _finishFile file prefix spool process
                 ]
             ]
             break
