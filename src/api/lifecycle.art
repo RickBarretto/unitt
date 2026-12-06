@@ -1,5 +1,5 @@
-_unittScopeFrame: $[name :string][
-    #[name: name each: [] entered: [] pending: []]
+lifetimeFrame: $[name :string][
+    #[name: name each: [] entered: []]
 ]
 
 _unittParseLifetime: $[declaration :block binding :literal :null owner :string][

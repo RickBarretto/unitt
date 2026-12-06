@@ -1,19 +1,22 @@
 import ./{../src/unitt}!
 
-state: #[events: []]
+state: #[events: [] resources: []]
 
 describe "asynchronous cases" [
+    state\nextResource: 0
     lifetime.each [
-        resource: _unittCase\description
+        inc 'state\nextResource
+        resource: "fixture-" ++ to :string state\nextResource
         resume
-        append 'state\events resource ++ " cleaned"
+        append 'state\resources resource
+        append 'state\events "cleaned"
     ]
 
     it.async "long case" [
         append 'state\events "long started"
         pause 20
         append 'state\events "long finished"
-        expects -> true
+        expects -> 101 = 101
     ]
 
     test.async "short case" [
@@ -25,13 +28,10 @@ describe "asynchronous cases" [
 
     it "joins earlier cases before continuing synchronously" [
         expects -> state\events = [
-            "long started"
-            "short started"
-            "short finished"
-            "short case cleaned"
-            "long finished"
-            "long case cleaned"
+            "long started" "short started" "short finished" "cleaned"
+            "long finished" "cleaned"
         ]
+        expects -> (size unique state\resources) = 2
     ]
 ]
 
@@ -45,7 +45,9 @@ test.async "file boundary" [
     expects -> true
 ]
 
-_unittFinishFile
 result: unitt\results
-ensure -> result\summary\total = 5
+ensure -> result\summary\total = 6
 ensure -> result\summary\failed = 0
+longCase: first (select result\specs\0\tests 'test -> test\description = "long case")
+ensure -> longCase\assertions\0\expression = "101 = 101"
+ensure -> longCase\assertions\0\passed? = true

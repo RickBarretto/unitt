@@ -15,127 +15,52 @@
 ;; export: ['unitt 'describe 'it 'expects 'suite 'test 'assert 'lifetime 'scratch]
 
 import ./{api/result}!
-import ./{api/events}!
-import ./{api/spec}!
+import ./{api/test}!
 import ./{api/lifecycle}!
+import ./{api/run}!
 
-_unittTestFailed?: $[caseValue :UnittTest][
-    not? empty? select caseValue\assertions '_unittAssertionValue ->
-        not? last _unittAssertionValue
-]
+unittRun: to :UnittRun []!
 
-_unittTestsFailed?: $[caseList :block][
-    not? empty? select caseList '_unittCaseValue ->
-        _unittTestFailed? _unittCaseValue
-]
-
-_unittRunAsyncCase: $[caseValue :UnittTest description :string action :block scopes :block fixtures :block][
-    _unittCase: caseValue
-    _unittScopes: scopes
-    _unittEmit "caseStarted" #[description: description skipped: false]
-    caseScope: _unittScopeFrame description
-    err: try [
-        loop fixtures 'fixture -> _unittEnter fixture caseScope
-        _unittEvaluate action
-    ]
-    cleanupErrors: _unittLeave caseScope
-    _unittEmit "caseFinished" #[description: description
-        skipped: false
-        failed: or? (error? err) (_unittTestFailed? caseValue)
-        assertions: size caseValue\assertions]
-    _unittRaise err cleanupErrors
-    caseValue
+finishFile: $[][
+    failure: try [unittRun\drain unittRun\root]
+    _unittRaise failure (_unittLeave unittRun\root)
 ]
 
 define :Unitt [
     results: method [][
-        values: _unitt
+        ; A case can inspect finished results without waiting on itself.
+        unless set? 'unittCase -> unittRun\drain (currentFrame unittRun)
+        values: unittRun\payload
         to :FileResult ["" values\standalone values\specs]!
     ]
 
     report: method [what :literal][
         ensure -> in? what ['full 'minimal]
         keep?: (attr 'keep) ?? false
-        unless keep? -> _unittFinishFile
+        unless keep? -> finishFile
         result: this\results
 
         case what [
             'full [print to :string do [result]]
             'minimal [print to :string do [result\clean]]
         ]
-
         print to :string result\summary
 
         unless keep? [
             if result\failed? [
-                values: _unitt
-                values\reportedFailure: true
+                unittRun\reportedFailure: true
                 panic.unstyled "Some tests failed!"
             ]
             exit
         ]
-
     ]
 ]!
 
 unittModule: [
-
-    init: method [][
-        this\storage: #[
-            standalone: []
-            specs: []
-            reportedFailure: false
-        ]
-        this\fileScope: _unittScopeFrame "the file"
-    ]
-
-    _unitt: method.public [][
-        this\storage
-    ]
-
-    _unittActiveScopes: method.public [][
-        (set? '_unittScopes)? -> var '_unittScopes -> @[this\fileScope]
-    ]
-
-    _unittFinishFile: method.public [][
-        err: try [this\_unittJoin this\fileScope]
-        errors: _unittLeave this\fileScope
-        _unittRaise err errors
-    ]
-
-    _unittJoin: method.public [scope :dictionary][
-        pending: scope\pending
-        scope\pending: []
-        errors: new []
-        loop pending '_unittPendingCase [
-            result: wait _unittPendingCase\task
-            case (error? result) [
-                true [append 'errors result]
-                false [
-                    if _unittPendingCase\standalone? [
-                        this\storage\standalone: this\storage\standalone ++ @[to :dictionary result]
-                    ]
-                    unless _unittPendingCase\standalone? [
-                        _unittSpecTarget: _unittPendingCase\spec
-                        _unittSpecTarget\tests: _unittSpecTarget\tests ++ @[result]
-                    ]
-                ]
-            ]
-        ]
-        unless empty? errors [
-            messages: map errors '_unittFailure -> _unittFailure\message
-            throw.as: (first errors)\kind join.lines messages
-        ]
-    ]
-
-    _unittJoinAll: method.public [scopes :block][
-        loop scopes '_unittScope -> this\_unittJoin _unittScope
-    ]
-
     scratch: method.public [action :block][
         binding: (attr 'with) ?? 'dir
         ensure.that: "scratch.with expects a literal binding." -> literal? binding
-        owner: _unittScopeFrame "scratch"
+        owner: lifetimeFrame "scratch"
         fixture: #[setup: [] cleanup: [] binding: binding]
         err: try [
             _unittEnter fixture owner
@@ -145,217 +70,76 @@ unittModule: [
     ]
 
     describe: method.public [description :string actions :block][
-        ;; description: « Groups tests.
-        ;;
-        ;; arguments: [
-        ;;      description: « the suite description
-        ;;      actions: « the block containing the tests statements
-        ;; ]
-        ;;
-        ;; example: {
-        ;;      ; testAppend.art
-        ;;      import {unitt}!
-        ;;      
-        ;;      unix?: true
-        ;;      describe "Groups some tests together" [
-        ;;
-        ;;          it "appending with keyword or operator has the same behavior" [
-        ;;              a: [a b c d e f g]
-        ;;              b: [h i j k l m n]
-        ;;              assert.with: 'equal? @[express append a b express a ++ b]
-        ;;          ]
-        ;;          
-        ;;          it.skip: unix? "split is working for windows's paths" [
-        ;;              assert.with: 'equal? @[["." "splited" "path"] split.path ".\\splited\\path"]
-        ;;          ]
-        ;;      ]
-        ;;      ; Description: Groups some tests together 
-        ;;      ;
-        ;;      ; ✅ - assert that appending with keyword or operator has the same behavior
-        ;;      ;      ✅: equal? [a b c d e f g h i j k l m n] [a b c d e f g h i j k l m n]
-        ;;      ;
-        ;;      ; ⏩ - assert that split is working for windows's paths
-        ;;      ;      skipped!
-        ;; }
-
-        ; Nested DSL calls resolve the suite from this method scope.
-        _unittSpec: to :UnittSpec @[description]!
-        suiteScope: _unittScopeFrame description
-        this\_unittJoinAll this\_unittActiveScopes
-        _unittScopes: this\_unittActiveScopes ++ @[suiteScope]
+        parent: currentFrame unittRun
+        unittRun\drain parent
+        unittSuiteFrame: executionFrame description parent
         _unittEmit "suiteStarted" #[description: description]
-        err: try [
-            do actions
-            this\_unittJoin suiteScope
-        ]
-        cleanupErrors: _unittLeave suiteScope
-        _unittEmit "suiteFinished" #[description: description
-            failed: or? (error? err) (_unittTestsFailed? _unittSpec\tests)
+
+        failure: try [do actions]
+        taskFailure: try [unittRun\drain unittSuiteFrame]
+        cleanupErrors: _unittLeave unittSuiteFrame
+
+        caseFailure?: some? unittSuiteFrame\results 'result -> caseFailed? result\assertions
+        scopeFailure?: or? (error? failure) (error? taskFailure)
+        _unittEmit "suiteFinished" #[description: unittSuiteFrame\name
+            failed: or? caseFailure? (or? scopeFailure? (not? empty? cleanupErrors))
             cleanupErrors: size cleanupErrors]
-        _unittRaise err cleanupErrors
-        this\storage\specs: this\storage\specs ++ @[to :dictionary _unittSpec]
+        if error? taskFailure [
+            switch (null? failure) [
+                failure: taskFailure
+            ][
+                message: join.lines @[failure\message taskFailure\message]
+                failure: try [throw.as: failure\kind message]
+            ]
+        ]
+        _unittRaise failure cleanupErrors
+        unittRun\completeSuite unittSuiteFrame
     ]
 
     it: method.public [expectation :string action :block][
-        ;; description: {
-        ;;    Attaches a test case to the current running suite.
-        ;;    Assertions should be done with `expects :block`.
-        ;; }
-        ;; arguments: [
-        ;;      expectation: « the test description
-        ;;      action: {
-        ;;          the block containing the test's logic and assertion
-        ;;      }
-        ;; ]
-        ;; options: [
-        ;;      skip: :logical « skip test if true
-        ;; ]
-        ;; 
-        ;; example: {
-        ;;      ; testAppend.art
-        ;;      import {unitt}!
-        ;;      
-        ;;      it "appending with keyword or operator has the same behavior" [
-        ;;          a: [a b c d e f g]
-        ;;          b: [h i j k l m n]
-        ;;
-        ;;          expects.be: 'equal? @[express append a b express a ++ b]
-        ;;          expects.be: 'equal? @[express append b a express b ++ a]
-        ;;      ]
-        ;;      ; ✅ - assert that appending with keyword or operator has the same behavior 
-        ;;      ;      ✅: equal? [a b c d e f g h i j k l m n] [a b c d e f g h i j k l m n]
-        ;;      ;
-        ;;      ; ✅ - assert that appending with keyword or operator has the same behavior
-        ;;      ;      ✅: equal? [h i j k l m n a b c d e f g] [h i j k l m n a b c d e f g]
-        ;;          
-        ;;      it.skip: unix? "split is working for windows's paths" [
-        ;;          expects.be: 'equal? ["." "splited" "path"] = split.path ".\\splited\\path"
-        ;;      ]
-        ;;      ; # running on Windows:
-        ;;      ; ✅ - assert that split is working for windows's paths
-        ;;      ;      ✅: equal? ["." "splited" "path"] ["." "splited" "path"]
-        ;;      ; 
-        ;;      ; # running on Unix:
-        ;;      ; ⏩ - assert that split is working for windows's paths 
-        ;;      ;      skipped!
-        ;;      
-        ;;      it "`a` won't be evaluated" [
-        ;;          expects.static -> a = 5 
-        ;;      ]
-        ;;      ; ✅ - assert that `a` won't be evaluated 
-        ;;      ;      ✅: a = 5
-        ;;
-        ;; }
+        options: attrs
+        skipped?: (key? options 'skip)? -> (options\skip ?? false) -> false
+        async?: (key? options 'async)? -> (options\async ?? false) -> false
+        caseValue: to.skip: skipped? :UnittTest @[expectation]!
+        frame: currentFrame unittRun
+        fixtures: caseFixtures frame
 
-        _unittCase: to :UnittTest [expectation]!
-        _unittSkipped?: _unittCase\skip? ?? false
-        _unittAsync?: (attr 'async) ?? false
-        scopes: this\_unittActiveScopes
-        case (and? _unittAsync? (not? _unittSkipped?)) [
-            true [
-                fixtures: flatten.once map scopes 'scope -> scope\each
-                task: do.async [_unittRunAsyncCase _unittCase expectation action scopes fixtures]
-                owner: last scopes
-                _unittStandalone?: not? set? '_unittSpec
-                spec: (_unittStandalone?)? -> null -> var '_unittSpec
-                owner\pending: owner\pending ++ @[#[task: task spec: spec standalone?: _unittStandalone?]]
-            ]
-            false [
-                this\_unittJoinAll scopes
-                _unittEmit "caseStarted" #[description: expectation skipped: _unittSkipped?]
-                unless _unittSkipped? [
-                    fixtures: flatten.once map scopes 'scope -> scope\each
-                    switch (empty? fixtures) [
-                        do action
-                    ][
-                        caseScope: _unittScopeFrame expectation
-                        err: try [
-                            loop fixtures 'fixture -> _unittEnter fixture caseScope
-                            _unittEvaluate action
-                        ]
-                        _unittRaise err (_unittLeave caseScope)
-                    ]
-                ]
-                _unittEmit "caseFinished" #[description: expectation
-                    skipped: _unittSkipped?
-                    failed: _unittTestFailed? _unittCase
-                    assertions: size _unittCase\assertions]
-                switch (set? '_unittSpec) [
-                    _unittSpec\test _unittCase
-                ][
-                    this\storage\standalone: this\storage\standalone ++ @[to :dictionary _unittCase]
-                ]
-            ]
+        switch (and? async? (not? skipped?)) [
+            task: do.async [runCase caseValue action fixtures true]
+            frame\pending: frame\pending ++ @[task]
+        ][
+            unittRun\drain frame
+            result: runCase caseValue action fixtures false
+            frame\results: frame\results ++ @[to :dictionary result]
         ]
     ]
 
     expects: method.public [expression :block][
-        ;; description: {
-        ;;    Add the assertion to the current running test unit. 
-        ;;
-        ;;    The expression is evaluated when the assertion runs.
-        ;; }
-        ;; arguments: [
-        ;;      expression: « the expression to be asserted.
-        ;; ]
-        ;;
-        ;; options: [
-        ;;      be: :literal {
-        ;;          the function to be used for assertion, if not provided, 
-        ;;          the expression will be evaluated as a boolean.
-        ;;          When using this, the block becomes the parameters 
-        ;;          of the function.
-        ;;      }
-        ;;      to: :literal « same as above.
-        ;; ]
-        ;; 
-        ;; example: {
-        ;;      ; testAppend.art
-        ;;      import {unitt}!
-        ;;      
-        ;;      it "appending with keyword or operator has the same behavior" [
-        ;;          a: [a b c d e f g]
-        ;;          b: [h i j k l m n]
-        ;;
-        ;;          expects.be: 'equal? @[express append a b express a ++ b]
-        ;;          expects.be: 'equal? @[express append b a express b ++ a]
-        ;;      ]
-        ;;      ; ✅ - assert that appending with keyword or operator has the same behavior 
-        ;;      ;      ✅: equal? [a b c d e f g h i j k l m n] [a b c d e f g h i j k l m n]
-        ;;      ;
-        ;;      ; ✅ - assert that appending with keyword or operator has the same behavior
-        ;;      ;      ✅: equal? [h i j k l m n a b c d e f g] [h i j k l m n a b c d e f g]
-        ;;
-        ;; }
-
-        unless set? '_unittCase [
+        unless set? 'unittCase [
             panic "expects should be used inside a test block"
         ]
-
-        _unittCase\expects expression
+        unittCase\expects expression
     ]
 ]!
 
-
 export module unittModule!
 
-lifetime: function.inline [_unittDeclaration :block][
-    if set? '_unittCase -> throw "Declare lifetime at file or suite scope."
-    _unittPerCase?: (attr 'each) ?? false
-    _unittBinding: ((attr 'scratch) ?? false)? -> 'dir -> null
-    _unittCurrentScope: last _unittActiveScopes
-    _unittDefinition: _unittParseLifetime _unittDeclaration _unittBinding _unittCurrentScope\name
+lifetime: function.inline [unittDeclaration :block][
+    if set? 'unittCase -> throw "Declare lifetime at file or suite scope."
+    unittOptions: attrs
+    unittPerCase?: (key? unittOptions 'each)? -> (unittOptions\each ?? false) -> false
+    unittBinding: (and? (key? unittOptions 'scratch) [unittOptions\scratch])? -> 'dir -> null
+    unittOwner: currentFrame unittRun
+    unittFixture: _unittParseLifetime unittDeclaration unittBinding unittOwner\name
 
-    unless and? (null? _unittBinding) (empty? _unittDefinition\setup) [
-        switch _unittPerCase? [
-            _unittCurrentScope\each: _unittCurrentScope\each ++ @[_unittDefinition]
+    unless and? (null? unittBinding) (empty? unittFixture\setup) [
+        switch unittPerCase? [
+            unittOwner\each: unittOwner\each ++ @[unittFixture]
         ][
-            _unittEnter _unittDefinition _unittCurrentScope
+            _unittEnter unittFixture unittOwner
         ]
     ]
 ]
-
-
 
 suite: var 'describe
 test: var 'it
@@ -364,12 +148,12 @@ assert: var 'expects
 unitt: to :Unitt []!
 
 on BeforeExit [
-    _unittFinalError: try [_unittFinishFile]
-    if error? _unittFinalError -> panic.unstyled _unittFinalError\message
+    finalError: try [finishFile]
+    if error? finalError -> panic.unstyled finalError\message
 
     if key? args 'unittResult [
         token: to :string args\unittResult
-        payload: write.json.compact _unitt null
+        payload: write.json.compact unittRun\payload null
         print "\n" ++ "unitt-v1:" ++ token ++ ":" ++ payload
     ]
 ]
