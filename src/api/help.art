@@ -13,7 +13,9 @@ Usage: unitt [options]
 
         --help              Show this help message and exit
         --clean             Display failed tests only (per module).
-        --silent            Override error code.
+        --silent            Ignore assertion failures for exit status.
+        --fail-fast         Stop scheduling files after the first failure.
+        --jobs:<count>      Limit concurrent test files (default: 4).
 
     Override `config.art':
 
@@ -30,7 +32,7 @@ OVERRIDING DEFAULTS
 
     Unitt follows a convention-over-configuration approach, but you can override the defaults by providing the appropriate options. 
     For example, if your test files are located in a different directory or have a different suffix, you can specify that using the `--path` and `--suffix` options.
-    The order of priority are: CLI, file settings and defaults.
+    CLI options override config.art, then unitt.toml and defaults.
 
     You can also specify new defaults in `config.art`:
 

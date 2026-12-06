@@ -11,7 +11,7 @@ if standalone? ::
 
     if helpAsked? arg [
         print help
-        exit 0
+        exit
     ]
 
     settings: mergeSettings @[
@@ -23,20 +23,19 @@ if standalone? ::
     files: findTests settings\path settings\suffix
     ensure.that: "No test found!" -> not? empty? files
     print "Executing tests..."
-    outcomes: executeAll files settings\binary
-    lastOutcome: last outcomes
-
-    unless null? lastOutcome\error [
-        exitCode: lastOutcome\code
-        message: ~"Error running |lastOutcome\file|"
+    run: executeAll files settings\binary settings\jobs settings\failFast
+    errors: select run\outcomes 'outcome -> not? null? outcome\error
+    loop errors 'outcome [
+        exitCode: outcome\code
+        message: ~"Error running |outcome\file|"
         unless null? exitCode -> message: message ++ ~" (exit |exitCode|)"
         print message ++ ":"
-        unless empty? lastOutcome\diagnostics -> print join.lines lastOutcome\diagnostics
-        print lastOutcome\error
-        panic.unstyled "Test file execution failed!"
+        unless empty? outcome\diagnostics -> print join.lines outcome\diagnostics
+        print outcome\error
     ]
 
-    results: to :Result @[map outcomes 'outcome -> outcome\result]
+    completed: select run\outcomes 'outcome -> null? outcome\error
+    results: to :Result @[map completed 'outcome -> outcome\result]
 
     (settings\clean)? [
         print to :string do [results\clean]
@@ -44,7 +43,11 @@ if standalone? ::
         print to :string results
     ]
 
+    if or? (positive? run\cancelled) (positive? run\unstarted) [
+        print ~"Stopped early (|run\cancelled| cancelled, |run\unstarted| not started)."
+    ]
     print to :string results\summary
+    unless empty? errors -> panic.unstyled "Test file execution failed!"
 
     if and? (not? settings\silent) 
             (results\failed?) 

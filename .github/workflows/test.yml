@@ -66,6 +66,9 @@ jobs:
                 arturo --no-color src/app.art --path:tests --suffix:lifecycle.art
                 test ! -e .unitt
 
+            - name: Test parallel file execution
+              run: bash tests/parallel.sh
+
             - name: Test spec files
               run: |
                 

@@ -5,20 +5,13 @@ findTests: $[at :string suffixedBy :string][
        | sort
 ]
 
-_runFile: $[file :string binary :string][
-    token: join.with: "-" @[random 100000000 999999999 random 100000000 999999999]
-    prefix: "unitt-v1:" ++ token ++ ":"
-    process: null
-    launchError: try [
-        process: execute.code.args: @[file "--unittResult:" ++ token] binary
-    ]
-    if error? launchError [
-        return #[file: file
-                  result: null
-                  code: null
-                  diagnostics: []
-                  error: launchError\message]
-    ]
+_fileError: $[file :string message :string][
+    #[file: file result: null code: null diagnostics: [] error: message]
+]
+
+_finishFile: $[file :string prefix :string process][
+    if error? process -> return _fileError file process\message
+    if null? process -> return null
 
     lines: split.lines process\output
     frames: select lines 'line -> prefix? line prefix
@@ -52,12 +45,76 @@ _runFile: $[file :string binary :string][
       error: failure]
 ]
 
-executeAll: $[tests :block binary :string][
-    outcomes: []
-    loop tests 'file [
-        outcome: _runFile file binary
-        outcomes: outcomes ++ @[outcome]
-        unless null? outcome\error -> break
+_startFile: $[file :string index :integer binary :string][
+    token: join.with: "-" @[random 100000000 999999999 random 100000000 999999999]
+    prefix: "unitt-v1:" ++ token ++ ":"
+    command: (sys\os = "windows")?
+        -> {"} ++ binary ++ {"}
+        -> "exec '" ++ (replace binary "'" {'"'"'}) ++ "'"
+
+    ; Capture output synchronously inside the isolated task. The nightly's
+    ; async subprocess waits for exit before draining stdout.
+    code: new [execute.code.args: [] ""]
+    set code 3 @[file "--unittResult:" ++ token]
+    set code 4 command
+    process: null
+    launchError: try [
+        process: do.async.isolated code
     ]
-    outcomes
+
+    ; Tag the completion because wait.any returns values in completion order.
+    completion: do.async.lazy [
+        completed: (error? launchError)? -> launchError -> wait process
+        @[index file prefix completed]
+    ]
+
+    #[index: index process: process completion: completion]
+]
+
+executeAll: $[tests :block binary :string jobs :integer failFast :logical][
+    next: 0
+    active: []
+    count: size tests
+    outcomes: array.of: count null
+    cancelled: 0
+
+    while [or? (next < count) (not? empty? active)][
+        while [and? (next < count) ((size active) < jobs)][
+            active: active ++ @[_startFile tests\[next] next binary]
+            inc 'next
+        ]
+
+        [index file prefix process]: first wait.any: 1 map active 'worker -> worker\completion
+        active: filter active 'worker -> worker\index = index
+        outcome: (_finishFile file prefix process) ?? _fileError file "The test process was cancelled."
+        set outcomes index outcome
+
+        failing: not? null? outcome\error
+        if not? null? outcome\result [
+            failing: or? failing outcome\result\failed?
+        ]
+
+        if and? failFast failing [
+            ; Windows only terminates the task process, leaving its child alive.
+            if sys\os <> "windows" [
+                loop active 'worker [
+                    unless null? worker\process [
+                        unless finished? worker\process -> cancel worker\process
+                    ]
+                ]
+            ]
+            if not? empty? active [
+                completions: wait.all map active 'worker -> worker\completion
+                loop completions 'completion [
+                    [index file prefix process]: completion
+                    (null? process)?
+                        -> inc 'cancelled
+                        -> set outcomes index _finishFile file prefix process
+                ]
+            ]
+            break
+        ]
+    ]
+
+    #[outcomes: filter outcomes => null? cancelled: cancelled unstarted: count - next]
 ]
