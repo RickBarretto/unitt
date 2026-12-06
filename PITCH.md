@@ -1,0 +1,43 @@
+# Unitt v4
+
+Unitt should make it easy to run the whole suite and see what needs fixing. Today, a single crashing file can stop the run before you learn whether the rest of the suite passes. The runner can even print an uncaught error and exit successfully. That makes the terminal output and the CI result tell different stories. It also makes debugging needlessly iterative for developers and coding agents, who have to fix one error and rerun the suite to find the next.
+
+## What v3 makes harder than it needs to be
+
+- **Every file waits for the previous one.** Independent files run serially, even when they could run at the same time. The CLI also recreates `.unitt/`, tests repeatedly update JSON on disk, and the CLI reads it back to build the report. Two runs in the same checkout share that directory.
+- **Some basic test behavior is surprising.** A skipped case still runs its body and can produce side effects. An early read of `unitt\results` can cache a snapshot that misses later cases. Those are easy mistakes to make even when the tests look right.
+- **Tests have to manage their own resource cleanup.** If every case opens a connection or creates files, it also has to remember to release them. Separate setup and cleanup declarations would still let someone add one and forget the other. Pairing them at the point of declaration makes the resource’s lifetime visible in review.
+- **The runner is hard to extend in pieces.** The DSL tracks the active suite and case as shared mutable state, result objects also format output, and the CLI depends on the layout of the result files. A new way to describe tests, such as BDD, should be able to reuse assertions and fixtures without inheriting those dependencies.
+
+## What a v4 run should feel like
+
+Run `unitt` and get one complete report, with failed assertions and file errors tied to the files that produced them. Run up to four files in parallel by default and keep the final report in a stable order. Use `--jobs:1` for suites that deliberately share external state. Use `--fail-fast` when a CI job should stop early to save time and compute. A file that crashes must make the command fail, even if the other files pass.
+
+Within a file, ordinary cases keep their declaration order. Use `it.async` or `test.async` when independent cases spend time waiting on I/O and can overlap. Each case gets its own assertion collector and fixture lifecycle. Unitt joins outstanding cases at suite boundaries and before synchronous cases or reporting. File-level subprocesses provide parallel execution. Async cases use Arturo’s cooperative tasks within a file. [Arturo Tasks documentation](https://arturo-lang.io/latest/documentation/library/tasks)
+
+## Keep resource ownership in the test
+
+`lifetime` puts setup and cleanup in a single block, with `yield` marking where the case runs. Unitt checks that both halves are present when the fixture is declared and unwinds entered fixtures in reverse order, including after a test error. Fixtures that can fail partway through setup can initialize their resource bindings and guard cleanup, as in this example.
+
+```arturo
+describe "a connection" [
+    lifetime [
+        connection: null
+        connection: openConnection
+        yield
+        unless null? connection [closeConnection connection]
+    ]
+
+    it "can answer a request" [
+        expects -> requestSucceeded? connection
+    ]
+]
+```
+
+For a test that just needs somewhere to write, `scratch [ ... ]` provides a unique temporary directory as `dir` and removes it when the block finishes, including after a caught error. It leaves the working directory alone so parallel cases can each use their own files. Cleanup runs while the worker can still execute, so a forcefully cancelled worker can leave resources behind.
+
+## What changes underneath
+
+Move to Arturo 0.11 for v4 and keep v3 available for Arturo 0.10. Existing `describe`/`it`/`expects` and `suite`/`test`/`assert` tests keep their syntax, and standalone reports and programmatic results remain available.
+
+Give each file an execution context and each case its own scope. Keep results in memory and send one final result from each child process to the CLI. Keep execution, aggregation, and terminal formatting separate. Publish lifecycle events through Arturo’s pub-sub so progress listeners can observe a run without owning its outcome. A future BDD plugin can then map a scenario onto the same case, fixture, and assertion operations. BDD follows once that core is in place. [Arturo Events documentation](https://arturo-lang.io/latest/documentation/library/events)
