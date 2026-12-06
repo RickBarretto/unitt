@@ -1,0 +1,9 @@
+; All Unitt lifecycle notifications share one Arturo event. Payloads use
+; strings and dictionaries so they can cross isolated task boundaries.
+unittEvent: event 'unittEvent
+
+_unittEmit: $[kind :string details :dictionary][
+    payload: new details
+    payload\event: kind
+    emit.with: payload unittEvent
+]

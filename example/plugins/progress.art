@@ -1,0 +1,11 @@
+; Import this after Unitt and before declaring cases.
+on.with:'notice unittEvent [
+    if notice\event = "caseStarted" [
+        print ~"→ |notice\description|"
+    ]
+
+    if notice\event = "assertionFinished" [
+        status: (notice\passed)? -> "✓" -> "✗"
+        print ~"  |status| |notice\expression|"
+    ]
+]
