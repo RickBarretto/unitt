@@ -74,9 +74,12 @@ renderTerminal: $[files :block mode :string icons? :logical color? :logical][
     assertions: counts\assertionsPassed + counts\assertionsFailed
     unless empty? lines -> append 'lines ""
     append 'lines @[
-        ~"|counts\tests| tests       |counts\passed| passed · |counts\failed| failed · |counts\error| error · |counts\skipped| skipped · |counts\pending| pending"
-        ~"|assertions| assertions  |counts\assertionsPassed| passed · |counts\assertionsFailed| failed"
+        join.words @[
+            counts\tests "tests      " counts\passed "passed ·" counts\failed "failed ·"
+            counts\error "error ·" counts\skipped "skipped ·" counts\pending "pending"
+        ]
+        join.words @[assertions "assertions " counts\assertionsPassed "passed ·" counts\assertionsFailed "failed"]
     ]
-    if positive? counts\scopeErrors -> append 'lines ~"|counts\scopeErrors| suite or file errors"
+    if positive? counts\scopeErrors -> append 'lines join.words @[counts\scopeErrors "suite or file errors"]
     join.lines lines
 ]
