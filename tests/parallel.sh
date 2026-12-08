@@ -83,7 +83,7 @@ grep -q 'worker crashed' report
 grep -q 'runs after a crash' report
 
 status=0
-arturo --no-color src/app.art --path:errors --suffix:.art --jobs:1 --silent --reporter:json > json-report 2> json-error || status=$?
+arturo --no-color src/app.art --path:errors --suffix:.art --jobs:1 --silent -o json > json-report 2> json-error || status=$?
 test "$status" -eq 2
 arturo --no-color -e 'report: read.json "json-report"
 ensure -> report\exitCode = 2

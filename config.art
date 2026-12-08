@@ -3,3 +3,5 @@
 path: "specs"              ; Path to Tests
 suffix: ".spec.art"        ; Test file's suffix
 binary: "arturo"           ; Arturo Binary
+reporter: "terminal"       ; Report format (terminal or json)
+progress: true             ; Show progress in interactive terminal runs

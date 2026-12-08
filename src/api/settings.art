@@ -8,6 +8,7 @@ define :Settings [
         jobs :integer
         failFast :logical
         reporter :string
+        progress :logical
     ]
 ]
 
@@ -28,6 +29,7 @@ mergeSettings: $[sources :block][
         jobs: 4
         failFast: false
         reporter: "terminal"
+        progress: true
     ]
 
     loop sources 'source [

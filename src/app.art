@@ -1,5 +1,8 @@
-; UI import
-import ./{api/help}!
+;; name: unitt
+;; description: « Lean unit testing for Arturo
+
+import.version:0.1.0 "climax"!
+import.version:0.0.3 "progressive"!
 import ./{api/settings}!
 
 ; API imports
@@ -9,39 +12,72 @@ import ./{api/terminal}!
 import ./{api/json}!
 
 
-if standalone? ::
-
-    if helpAsked? arg [
-        print help
-        exit
+cliSwitch: $[name :string value][
+    ; Climax supplies false for absent predicates. Keep that distinct from
+    ; an explicit false so a switch can override a configuration file.
+    if value = false [
+        if not? (some? arg 'token -> in? token @["--" ++ name ++ "=false" "--" ++ name ++ ":false"]) [
+            return null
+        ]
     ]
+    ensure.that: "Expected a boolean switch." -> logical? value
+    value
+]
 
-    requestedReporter: "terminal"
-    if key? args 'reporter -> requestedReporter: to :string args\reporter
+runTests: $[options :dictionary target :null :string][
+    requestedReporter: options\report
+    if null? requestedReporter -> requestedReporter: options\reporter
     setupStage: "configuration"
     setupFailure: try [
+        overrides: #[
+            reporter: requestedReporter
+            path: target ?? options\path
+            suffix: options\suffix
+            binary: options\binary
+            jobs: options\jobs
+            clean: cliSwitch "clean" options\clean?
+            silent: cliSwitch "silent" options\silent?
+            failFast: cliSwitch "fail-fast" options\["fail-fast?"]
+            progress: cliSwitch "progress" options\progress?
+        ]
         sources: @[
             fileSettings "unitt.toml"
             fileSettings "config.art"
-            args
+            overrides
         ]
         loop sources 'source [
-            if key? source 'reporter -> requestedReporter: to :string source\reporter
+            if key? source 'reporter [
+                unless null? source\reporter -> requestedReporter: source\reporter
+            ]
         ]
         settings: mergeSettings sources
         requestedReporter: settings\reporter
         setupStage: "discovery"
-        files: findTests settings\path settings\suffix
+        files: (file? settings\path)?
+            -> @[normalize settings\path]
+            -> findTests settings\path settings\suffix
         ensure.that: "No test found!" -> not? empty? files
         mode: "simple"
-        if or? settings\clean (key? args "failed-only") -> mode: "failures"
-        if key? args 'output -> mode: to :string args\output
+        if or? settings\clean options\["failed-only?"] -> mode: "failures"
+        unless null? options\output -> mode: options\output
         if settings\reporter = "terminal" [
             ensure.that: "Output must be simple, full, or failures." ->
                 in? mode ["simple" "full" "failures"]
         ]
         setupStage: "execution"
-        run: executeAll files settings\binary settings\jobs settings\failFast
+        progressBar: null
+        if and? settings\progress [and? (settings\reporter = "terminal") terminal\tty?] [
+            progressBar: progressive\new.static.hide.simple.ratioless.label:"Test files" (size files)!
+        ]
+        executionFailure: try [
+            run: executeAll.onFile: [
+                unless null? progressBar -> progressBar\increase 1
+            ] files settings\binary settings\jobs settings\failFast
+        ]
+        unless null? progressBar [
+            if progressBar\active? -> progressBar\stop
+        ]
+        if error? executionFailure -> throw.as: executionFailure\kind executionFailure\message
     ]
 
     if error? setupFailure [
@@ -52,7 +88,7 @@ if standalone? ::
         ]
         panic.unstyled.code:2 setupFailure\message
     ]
-    icons?: key? args 'icons
+    icons?: options\icons?
     color?: and? terminal\tty? (positive? terminal\colors)
     reports: new []
     runnerErrors: new []
@@ -97,4 +133,41 @@ if standalone? ::
         if runnerFailure? -> panic.unstyled.code:2 "Test file execution failed!"
         if testError? -> panic.unstyled "Test file execution failed!"
         if positive? exitCode -> panic.unstyled "Some tests failed!"
+    ]
+]
+
+define :unittTemplate is :plainTemplate [
+    renderUnknownOption: method [label :string bad :block][
+        panic.unstyled.code:2 "Unknown option: " ++ join.words bad
+    ]
+
+    renderTooManyArgs: method [label :string got :integer max :integer][
+        panic.unstyled.code:2 "Expected at most one test path."
+    ]
+]
+
+if standalone? ::
+    cliOptions: [
+        report 'o :string "Report format (terminal or json)"
+        reporter :string "Alias for --report"
+        output :string "Terminal detail (simple, full, or failures)"
+        path :string "Test file or directory"
+        suffix :string "Suffix used for directory discovery"
+        binary :string "Arturo interpreter"
+        jobs :integer "Maximum concurrent test files"
+        clean? "Alias for --failed-only"
+        silent? "Ignore assertion failures for the exit status"
+        progress? "Show file progress in an interactive terminal"
+        icons? "Use emoji in terminal reports"
+    ]
+    ; Arturo tokenizes hyphens as operators in literal option declarations.
+    cliOptions: cliOptions ++ @[
+        to :word "failed-only?" "Show failures and errors only"
+        to :word "fail-fast?" "Stop scheduling files after a failure"
+    ]
+    climax.template:'unitt [
+        default: command "Run Arturo tests" [target :string :null] .with: cliOptions [
+            unless empty? rest -> panic.unstyled.code:2 "Unexpected arguments after --."
+            runTests opts target
+        ]
     ]

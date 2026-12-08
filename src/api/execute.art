@@ -98,6 +98,7 @@ _workerOutcome: $[worker][
 ]
 
 executeAll: $[tests :block binary :string jobs :integer failFast :logical][
+    onFile: (attr 'onFile) ?? []
     next: 0
     active: []
     count: size tests
@@ -121,6 +122,7 @@ executeAll: $[tests :block binary :string jobs :integer failFast :logical][
         active: filter active 'candidate -> candidate\index = index
         outcome: (_workerOutcome worker) ?? _fileError worker\file "The test process was cancelled."
         set outcomes index outcome
+        do onFile
 
         failing: not? null? outcome\error
         if not? null? outcome\result [

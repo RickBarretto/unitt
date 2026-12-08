@@ -60,11 +60,16 @@ jobs:
                 # (in other OSes. it just does nothing harmful)
                 cd $GITHUB_WORKSPACE
 
+            - name: Install CLI dependencies
+              run: |
+                arturo -p install climax 0.1.0
+                arturo -p install progressive 0.0.3
+
             - name: Test JSON discovery errors
               run: |
                 mkdir no-tests
                 status=0
-                report=$(arturo --no-color src/app.art --reporter:json --path:no-tests --suffix:.art 2>runner-error) || status=$?
+                report=$(arturo --no-color src/app.art --report json --path no-tests --suffix .art 2>runner-error) || status=$?
                 test "$status" -eq 2
                 printf '%s\n' "$report" > report.json
                 arturo --no-color -e 'report: read.json "report.json"
