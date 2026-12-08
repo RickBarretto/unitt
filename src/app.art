@@ -48,8 +48,9 @@ if standalone? ::
         if requestedReporter = "json" [
             reportError: #[stage: setupStage path: null message: setupFailure\message diagnostics: []]
             print renderJson [] #[cancelled: 0 unstarted: 0] 2 @[reportError]
+            panic.code:2 setupFailure\message
         ]
-        panic.code:2 setupFailure\message
+        panic.unstyled.code:2 setupFailure\message
     ]
     icons?: key? args 'icons
     color?: and? terminal\tty? (positive? terminal\colors)
@@ -85,12 +86,15 @@ if standalone? ::
     if runnerFailure? -> exitCode: 2
     switch (settings\reporter = "json") [
         print renderJson reports run exitCode runnerErrors
+        if runnerFailure? -> panic.code:2 "Test file execution failed!"
+        if testError? -> panic "Test file execution failed!"
+        if positive? exitCode -> panic "Some tests failed!"
     ][
         print renderTerminal reports mode icons? color?
         if or? (positive? run\cancelled) (positive? run\unstarted) [
             print ~"Stopped early (|run\cancelled| cancelled, |run\unstarted| not started)."
         ]
+        if runnerFailure? -> panic.unstyled.code:2 "Test file execution failed!"
+        if testError? -> panic.unstyled "Test file execution failed!"
+        if positive? exitCode -> panic.unstyled "Some tests failed!"
     ]
-    if runnerFailure? -> panic.code:2 "Test file execution failed!"
-    if testError? -> panic.code:1 "Test file execution failed!"
-    if and? (not? settings\silent) testFailure? -> panic.code:1 "Some tests failed!"
