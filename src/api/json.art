@@ -1,0 +1,51 @@
+jsonSummary: $[tree :dictionary][
+    counts: #[tests: 0 passed: 0 failed: 0 error: 0 skipped: 0 pending: 0
+        assertionsPassed: 0 assertionsFailed: 0 scopeErrors: 0 fileErrors: 0]
+    summarizeTree tree counts
+    counts
+]
+
+jsonNode: $[node :dictionary][
+    switch (node\kind = "case") [
+        assertions: map node\assertions 'assertion -> #[
+            expression: first assertion
+            passed: last assertion
+        ]
+        #[kind: "case" description: node\description status: node\status
+            assertions: assertions errors: node\errors]
+    ][
+        children: new []
+        loop node\children 'child [
+            unless null? child -> append 'children (jsonNode child)
+        ]
+        #[kind: node\kind description: node\description children: children
+            errors: node\errors]
+    ]
+]
+
+jsonFile: $[file :dictionary][
+    summary: jsonSummary file\tree
+    if not? null? file\processError -> summary\fileErrors: 1
+    #[path: file\filename processExitCode: file\processExitCode
+        error: file\processError diagnostics: file\diagnostics
+        summary: summary tree: jsonNode file\tree]
+]
+
+renderJson: $[files :block execution :dictionary exitCode :integer][
+    summary: jsonSummary #[children: [] errors: []]
+    loop files 'file [
+        summarizeTree file\tree summary
+        if not? null? file\processError -> inc 'summary\fileErrors
+    ]
+    reportFiles: map files => jsonFile
+    document: #[
+        format: "unitt"
+        version: 1
+        exitCode: exitCode
+        summary: summary
+        files: reportFiles
+        cancelled: execution\cancelled
+        unstarted: execution\unstarted
+    ]
+    write.json.compact document null
+]

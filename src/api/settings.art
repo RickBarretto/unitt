@@ -7,6 +7,7 @@ define :Settings [
         silent :logical
         jobs :integer
         failFast :logical
+        reporter :string
     ]
 ]
 
@@ -26,6 +27,7 @@ mergeSettings: $[sources :block][
         silent: false
         jobs: 4
         failFast: false
+        reporter: "terminal"
     ]
 
     loop sources 'source [
@@ -37,6 +39,8 @@ mergeSettings: $[sources :block][
 
     ensure.that: "jobs must be a positive integer." ->
         (integer? settings\jobs)? -> positive? settings\jobs -> false
+    ensure.that: "reporter must be terminal or json." ->
+        in? settings\reporter ["terminal" "json"]
 
     to :Settings settings
 ]

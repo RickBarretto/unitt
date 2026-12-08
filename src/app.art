@@ -6,6 +6,7 @@ import ./{api/settings}!
 import ./{api/execute}!
 import ./{api/result}!
 import ./{api/terminal}!
+import ./{api/json}!
 
 
 if standalone? ::
@@ -19,10 +20,6 @@ if standalone? ::
         fileSettings "unitt.toml"
         fileSettings "config.art"
         args
-    ]
-
-    if key? args 'reporter [
-        ensure.that: "The available reporter is terminal." -> "terminal" = to :string args\reporter
     ]
 
     files: findTests settings\path settings\suffix
@@ -51,12 +48,19 @@ if standalone? ::
             unless null? outcome\code -> append 'messages ~"Process exit code |outcome\code|"
             append 'messages outcome\diagnostics
         ]
-        append 'reports @[#[filename: outcome\file tree: tree errors: messages]]
+        append 'reports @[#[filename: outcome\file tree: tree errors: messages
+            processError: outcome\error processExitCode: outcome\code
+            diagnostics: outcome\diagnostics]]
     ]
-    print renderTerminal reports mode icons? color?
 
-    if or? (positive? run\cancelled) (positive? run\unstarted) [
-        print ~"Stopped early (|run\cancelled| cancelled, |run\unstarted| not started)."
+    exitCode: (or? fatal? (and? failed? (not? settings\silent)))? -> 1 -> 0
+    switch (settings\reporter = "json") [
+        print renderJson reports run exitCode
+    ][
+        print renderTerminal reports mode icons? color?
+        if or? (positive? run\cancelled) (positive? run\unstarted) [
+            print ~"Stopped early (|run\cancelled| cancelled, |run\unstarted| not started)."
+        ]
     ]
     if fatal? -> panic.unstyled "Test file execution failed!"
     if and? (not? settings\silent) failed? -> panic.unstyled "Some tests failed!"

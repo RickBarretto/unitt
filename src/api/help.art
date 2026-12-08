@@ -12,6 +12,7 @@ Usage: unitt [options]
     Options:
 
         --help              Show this help message and exit
+        --reporter:<name>   Report to terminal (default) or json.
         --output:<mode>     Terminal detail: simple (default), full, or failures.
         --icons             Add emoji to terminal status labels.
         --failed-only       Show failures and errors with their suite names.
