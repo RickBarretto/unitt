@@ -16,51 +16,81 @@ if standalone? ::
         exit
     ]
 
-    settings: mergeSettings @[
-        fileSettings "unitt.toml"
-        fileSettings "config.art"
-        args
+    requestedReporter: "terminal"
+    if key? args 'reporter -> requestedReporter: to :string args\reporter
+    setupStage: "configuration"
+    setupFailure: try [
+        sources: @[
+            fileSettings "unitt.toml"
+            fileSettings "config.art"
+            args
+        ]
+        loop sources 'source [
+            if key? source 'reporter -> requestedReporter: to :string source\reporter
+        ]
+        settings: mergeSettings sources
+        requestedReporter: settings\reporter
+        setupStage: "discovery"
+        files: findTests settings\path settings\suffix
+        ensure.that: "No test found!" -> not? empty? files
+        mode: "simple"
+        if or? settings\clean (key? args "failed-only") -> mode: "failures"
+        if key? args 'output -> mode: to :string args\output
+        if settings\reporter = "terminal" [
+            ensure.that: "Output must be simple, full, or failures." ->
+                in? mode ["simple" "full" "failures"]
+        ]
+        setupStage: "execution"
+        run: executeAll files settings\binary settings\jobs settings\failFast
     ]
 
-    files: findTests settings\path settings\suffix
-    ensure.that: "No test found!" -> not? empty? files
-    run: executeAll files settings\binary settings\jobs settings\failFast
-    mode: "simple"
-    if or? settings\clean (key? args "failed-only") -> mode: "failures"
-    if key? args 'output -> mode: to :string args\output
+    if error? setupFailure [
+        if requestedReporter = "json" [
+            reportError: #[stage: setupStage path: null message: setupFailure\message diagnostics: []]
+            print renderJson [] #[cancelled: 0 unstarted: 0] 2 @[reportError]
+        ]
+        panic.code:2 setupFailure\message
+    ]
     icons?: key? args 'icons
     color?: and? terminal\tty? (positive? terminal\colors)
     reports: new []
-    fatal?: false
-    failed?: false
+    runnerErrors: new []
+    runnerFailure?: false
+    testError?: false
+    testFailure?: false
     loop run\outcomes 'outcome [
-        tree: #[children: [] errors: []]
+        tree: #[kind: "suite" description: "the file" children: [] errors: []]
         messages: new []
         unless null? outcome\result [
             tree: outcome\result\tree
             counts: outcome\result\counts
-            fatal?: or? fatal? (positive? (counts\error + counts\scopeErrors))
-            failed?: or? failed? (positive? counts\failed)
+            testError?: or? testError? (positive? (counts\error + counts\scopeErrors))
+            testFailure?: or? testFailure? (positive? counts\failed)
         ]
         unless null? outcome\error [
-            fatal?: true
+            runnerFailure?: true
             append 'messages outcome\error
             unless null? outcome\code -> append 'messages ~"Process exit code |outcome\code|"
             append 'messages outcome\diagnostics
+            append 'runnerErrors @[#[stage: "file" path: outcome\file
+                message: outcome\error diagnostics: outcome\diagnostics]]
         ]
         append 'reports @[#[filename: outcome\file tree: tree errors: messages
             processError: outcome\error processExitCode: outcome\code
             diagnostics: outcome\diagnostics]]
     ]
 
-    exitCode: (or? fatal? (and? failed? (not? settings\silent)))? -> 1 -> 0
+    exitCode: 0
+    if or? testError? (and? testFailure? (not? settings\silent)) -> exitCode: 1
+    if runnerFailure? -> exitCode: 2
     switch (settings\reporter = "json") [
-        print renderJson reports run exitCode
+        print renderJson reports run exitCode runnerErrors
     ][
         print renderTerminal reports mode icons? color?
         if or? (positive? run\cancelled) (positive? run\unstarted) [
             print ~"Stopped early (|run\cancelled| cancelled, |run\unstarted| not started)."
         ]
     ]
-    if fatal? -> panic.unstyled "Test file execution failed!"
-    if and? (not? settings\silent) failed? -> panic.unstyled "Some tests failed!"
+    if runnerFailure? -> panic.code:2 "Test file execution failed!"
+    if testError? -> panic.code:1 "Test file execution failed!"
+    if and? (not? settings\silent) testFailure? -> panic.code:1 "Some tests failed!"

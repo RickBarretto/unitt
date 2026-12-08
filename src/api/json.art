@@ -31,7 +31,7 @@ jsonFile: $[file :dictionary][
         summary: summary tree: jsonNode file\tree]
 ]
 
-renderJson: $[files :block execution :dictionary exitCode :integer][
+renderJson: $[files :block execution :dictionary exitCode :integer runnerErrors :block][
     summary: jsonSummary #[children: [] errors: []]
     loop files 'file [
         summarizeTree file\tree summary
@@ -44,6 +44,7 @@ renderJson: $[files :block execution :dictionary exitCode :integer][
         exitCode: exitCode
         summary: summary
         files: reportFiles
+        runnerErrors: runnerErrors
         cancelled: execution\cancelled
         unstarted: execution\unstarted
     ]

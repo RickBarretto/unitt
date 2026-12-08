@@ -78,9 +78,17 @@ it "runs after a crash" [expects -> true]
 ARTURO
 status=0
 arturo --no-color src/app.art --path:errors --suffix:.art --jobs:1 --silent > report 2>&1 || status=$?
-test "$status" -eq 1
+test "$status" -eq 2
 grep -q 'worker crashed' report
 grep -q 'runs after a crash' report
+
+status=0
+arturo --no-color src/app.art --path:errors --suffix:.art --jobs:1 --silent --reporter:json > json-report 2> json-error || status=$?
+test "$status" -eq 2
+arturo --no-color -e 'report: read.json "json-report"
+ensure -> report\exitCode = 2
+ensure -> report\runnerErrors\0\stage = "file"
+ensure -> report\summary\fileErrors = 1'
 
 mkdir fixtures
 cat > fixtures/a.art <<'ARTURO'

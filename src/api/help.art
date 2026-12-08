@@ -21,6 +21,12 @@ Usage: unitt [options]
         --fail-fast         Stop scheduling files after the first failure.
         --jobs:<count>      Limit concurrent test files (default: 4).
 
+    Exit codes:
+
+        0                   Tests passed, or assertion failures were silenced.
+        1                   A test failed or raised an error.
+        2                   Runner, configuration, or discovery error.
+
     Override `config.art':
 
         --binary:<path>     Run tests with custom Arturo
