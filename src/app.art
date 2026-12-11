@@ -107,7 +107,7 @@ runTests: $[options :dictionary target :null :string][
         unless null? outcome\error [
             runnerFailure?: true
             append 'messages outcome\error
-            unless null? outcome\code -> append 'messages ~"Process exit code |outcome\code|"
+            unless null? outcome\code -> append 'messages join.words @["Process exit code" outcome\code]
             append 'messages outcome\diagnostics
             append 'runnerErrors @[#[stage: "file" path: outcome\file
                 message: outcome\error diagnostics: outcome\diagnostics]]
@@ -128,7 +128,9 @@ runTests: $[options :dictionary target :null :string][
     ][
         print renderTerminal reports mode icons? color?
         if or? (positive? run\cancelled) (positive? run\unstarted) [
-            print ~"Stopped early (|run\cancelled| cancelled, |run\unstarted| not started)."
+            print join @[
+                "Stopped early (" run\cancelled " cancelled, " run\unstarted " not started)."
+            ]
         ]
         if runnerFailure? -> panic.unstyled.code:2 "Test file execution failed!"
         if testError? -> panic.unstyled "Test file execution failed!"
