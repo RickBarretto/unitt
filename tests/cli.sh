@@ -29,9 +29,9 @@ ARTURO
 
 printf '%s\n' 'silent = false' > unitt.toml
 printf '%s\n' 'path: "cases"' 'suffix: ".art"' 'silent: true' > config.art
-unitt --path cases --jobs 1 --failed-only > report
+unitt --path cases --jobs 1 --failed-only --progress > report
 grep -q 'failing fixture' report
-if grep -q 'passing fixture' report; then
+if grep -Eq 'passing fixture|Test files' report; then
     exit 1
 fi
 
@@ -39,3 +39,13 @@ status=0
 unitt --silent=false > report || status=$?
 test "$status" -eq 1
 grep -q 'Some tests failed!' report
+
+if [ "$(arturo --no-color -e 'prints sys\os')" = linux ] && command -v script >/dev/null; then
+    cp cases/example.art cases/later.art
+    status=0
+    TERM=xterm script -qec 'stty cols 80 && arturo --no-color src/app.art --jobs 1 --fail-fast --silent=false' /dev/null > report || status=$?
+    test "$status" -eq 1
+    grep -Fq 'Test files' report
+    grep -Fq "$(printf '\033[?25h')" report
+    grep -Fq '0 cancelled, 1 not started' report
+fi

@@ -3,6 +3,7 @@
 ;; version: « unreleased
 
 import.version:0.1.0 "climax"!
+import.version:0.0.3 "progressive"!
 
 import ./{api/settings}!
 import ./{api/execute}!
@@ -21,6 +22,7 @@ _cliSetting: $[value][
 _runTests: $[options :dictionary][
     requestedReporter: options\reporter ?? "terminal"
     setupStage: "configuration"
+    progressBar: null
     setupFailure: try [
         overrides: #[
             path: options\path
@@ -38,6 +40,7 @@ _runTests: $[options :dictionary][
         overrides\clean: _cliSetting options\clean?
         overrides\silent: _cliSetting options\silent?
         overrides\failFast: _cliSetting options\["fail-fast?"]
+        overrides\progress: _cliSetting options\progress?
         settings: mergeSettings sources
         requestedReporter: settings\reporter
         setupStage: "discovery"
@@ -51,7 +54,24 @@ _runTests: $[options :dictionary][
                 in? mode ["simple" "full" "failures"]
         ]
         setupStage: "execution"
-        run: executeAll files settings\binary settings\jobs settings\failFast
+        minimumProgressWidth: 24
+        if all? @[settings\progress settings\reporter = "terminal" terminal\tty? terminal\width >= minimumProgressWidth] [
+            progressBar: progressive\new.plain.static.simple.hide.colorless.headMark:"".label:"Test files" (size files)!
+            progressBar\increase 0
+        ]
+        run: executeAll.onComplete: [
+            unless null? progressBar [
+                if progressBar\active? [
+                    (terminal\width >= minimumProgressWidth)?
+                        -> progressBar\increase 1
+                        -> do [progressBar\stop]
+                ]
+            ]
+        ] files settings\binary settings\jobs settings\failFast
+    ]
+    unless null? progressBar [
+        ; Evaluate the zero-argument method after the bar has been assigned.
+        if progressBar\active? -> do [progressBar\stop]
     ]
 
     if error? setupFailure [
@@ -138,6 +158,7 @@ if standalone? ::
         clean? [] "Alias for --failed-only"
         silent? [] "Ignore assertion failures for the exit status"
         icons? "Add emoji to terminal status labels"
+        progress? [] "Show file progress in an interactive terminal"
     ] ++ @[
         to :word "failed-only?" "Show failures and errors only"
         to :word "fail-fast?" [] "Stop scheduling files after the first failure"
