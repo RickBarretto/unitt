@@ -71,8 +71,12 @@ unitt
 Run `unitt --help` for the available options. Pass option values as separate arguments. For example,
 `unitt --path tests --suffix .test.art` selects a directory and file suffix.
 
-When running Unitt from a source checkout, install its CLI dependency first
-with `arturo -p install climax 0.1.0`.
+When running Unitt from a source checkout, install its CLI dependencies first.
+
+```sh
+arturo -p install climax 0.1.0
+arturo -p install progressive 0.0.3
+```
 
 ### Running files in parallel
 
@@ -84,6 +88,10 @@ On other platforms, Unitt cancels active workers.
 
 Set `jobs` or `failFast` in `config.art` or `unitt.toml` to change the defaults.
 CLI options take priority over `config.art`, then `unitt.toml`.
+
+Interactive terminal runs show progress as test files finish. The bar clears
+before the report. Use `--progress=false` or set `progress: false` in `config.art`
+to hide it. JSON and redirected output contain only the report.
 
 ### JSON reports
 
