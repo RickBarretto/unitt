@@ -12,6 +12,7 @@ unitt() {
 
 help=$(unitt --help)
 printf '%s\n' "$help" | grep -q -- '--fail-fast'
+printf '%s\n' "$help" | grep -q -- '--no-progress'
 version=$(unitt --version)
 test -n "$version"
 
@@ -29,7 +30,7 @@ ARTURO
 
 printf '%s\n' 'silent = false' > unitt.toml
 printf '%s\n' 'path: "cases"' 'suffix: ".art"' 'silent: true' > config.art
-unitt --path cases --jobs 1 --failed-only --progress > report
+unitt --path cases --jobs 1 --failed-only > report
 grep -q 'failing fixture' report
 if grep -Eq 'passing fixture|Test files' report; then
     exit 1
@@ -48,4 +49,10 @@ if [ "$(arturo --no-color -e 'prints sys\os')" = linux ] && command -v script >/
     grep -Fq 'Test files' report
     grep -Fq "$(printf '\033[?25h')" report
     grep -Fq '0 cancelled, 1 not started' report
+
+    TERM=xterm script -qec 'stty cols 80 && arturo --no-color src/app.art --no-progress' /dev/null > report
+    grep -Fq 'failing fixture' report
+    if grep -Fq 'Test files' report; then
+        exit 1
+    fi
 fi
