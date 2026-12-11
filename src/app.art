@@ -8,6 +8,7 @@ import ./{api/settings}!
 import ./{api/execute}!
 import ./{api/result}!
 import ./{api/terminal}!
+import ./{api/json}!
 
 
 _cliSetting: $[value][
@@ -18,58 +19,97 @@ _cliSetting: $[value][
 ]
 
 _runTests: $[options :dictionary][
-    overrides: #[
-        path: options\path
-        suffix: options\suffix
-        binary: options\binary
-        jobs: options\jobs
-        clean: _cliSetting options\clean?
-        silent: _cliSetting options\silent?
-        failFast: _cliSetting options\["fail-fast?"]
+    requestedReporter: options\reporter ?? "terminal"
+    setupStage: "configuration"
+    setupFailure: try [
+        overrides: #[
+            path: options\path
+            suffix: options\suffix
+            binary: options\binary
+            jobs: options\jobs
+            reporter: options\reporter
+        ]
+        sources: @[fileSettings "unitt.toml" fileSettings "config.art" overrides]
+        loop sources 'source [
+            if key? source 'reporter [
+                unless null? source\reporter -> requestedReporter: source\reporter
+            ]
+        ]
+        overrides\clean: _cliSetting options\clean?
+        overrides\silent: _cliSetting options\silent?
+        overrides\failFast: _cliSetting options\["fail-fast?"]
+        settings: mergeSettings sources
+        requestedReporter: settings\reporter
+        setupStage: "discovery"
+        files: findTests settings\path settings\suffix
+        ensure.that: "No test found!" -> not? empty? files
+        mode: "simple"
+        if or? settings\clean options\["failed-only?"] -> mode: "failures"
+        mode: options\output ?? mode
+        if settings\reporter = "terminal" [
+            ensure.that: "Output must be simple, full, or failures." ->
+                in? mode ["simple" "full" "failures"]
+        ]
+        setupStage: "execution"
+        run: executeAll files settings\binary settings\jobs settings\failFast
     ]
-    settings: mergeSettings @[fileSettings "unitt.toml" fileSettings "config.art" overrides]
 
-    unless null? options\reporter [
-        ensure.that: "The available reporter is terminal." -> options\reporter = "terminal"
+    if error? setupFailure [
+        if requestedReporter = "json" [
+            reportError: #[stage: setupStage path: null message: setupFailure\message diagnostics: []]
+            print renderJson [] #[cancelled: 0 unstarted: 0] 2 @[reportError]
+            panic.code:2 setupFailure\message
+        ]
+        panic.unstyled.code:2 setupFailure\message
     ]
-
-    files: findTests settings\path settings\suffix
-    ensure.that: "No test found!" -> not? empty? files
-    run: executeAll files settings\binary settings\jobs settings\failFast
-    mode: "simple"
-    if or? settings\clean options\["failed-only?"] -> mode: "failures"
-    mode: options\output ?? mode
     icons?: options\icons?
     color?: and? terminal\tty? (positive? terminal\colors)
     reports: new []
-    fatal?: false
-    failed?: false
+    runnerErrors: new []
+    runnerFailure?: false
+    testError?: false
+    testFailure?: false
     loop run\outcomes 'outcome [
-        tree: #[children: [] errors: []]
+        tree: #[kind: "suite" description: "the file" children: [] errors: []]
         messages: new []
         unless null? outcome\result [
             tree: outcome\result\tree
             counts: outcome\result\counts
-            fatal?: or? fatal? (positive? (counts\error + counts\scopeErrors))
-            failed?: or? failed? (positive? counts\failed)
+            testError?: or? testError? (positive? (counts\error + counts\scopeErrors))
+            testFailure?: or? testFailure? (positive? counts\failed)
         ]
         unless null? outcome\error [
-            fatal?: true
+            runnerFailure?: true
             append 'messages outcome\error
             unless null? outcome\code -> append 'messages join.words @["Process exit code" outcome\code]
             append 'messages outcome\diagnostics
+            append 'runnerErrors @[#[stage: "file" path: outcome\file
+                message: outcome\error diagnostics: outcome\diagnostics]]
         ]
-        append 'reports @[#[filename: outcome\file tree: tree errors: messages]]
+        append 'reports @[#[filename: outcome\file tree: tree errors: messages
+            processError: outcome\error processExitCode: outcome\code
+            diagnostics: outcome\diagnostics]]
     ]
-    print renderTerminal reports mode icons? color?
 
-    if or? (positive? run\cancelled) (positive? run\unstarted) [
-        print join @[
-            "Stopped early (" run\cancelled " cancelled, " run\unstarted " not started)."
+    exitCode: 0
+    if or? testError? (and? testFailure? (not? settings\silent)) -> exitCode: 1
+    if runnerFailure? -> exitCode: 2
+    switch (settings\reporter = "json") [
+        print renderJson reports run exitCode runnerErrors
+        if runnerFailure? -> panic.code:2 "Test file execution failed!"
+        if testError? -> panic "Test file execution failed!"
+        if positive? exitCode -> panic "Some tests failed!"
+    ][
+        print renderTerminal reports mode icons? color?
+        if or? (positive? run\cancelled) (positive? run\unstarted) [
+            print join @[
+                "Stopped early (" run\cancelled " cancelled, " run\unstarted " not started)."
+            ]
         ]
+        if runnerFailure? -> panic.unstyled.code:2 "Test file execution failed!"
+        if testError? -> panic.unstyled "Test file execution failed!"
+        if positive? exitCode -> panic.unstyled "Some tests failed!"
     ]
-    if fatal? -> panic.unstyled "Test file execution failed!"
-    if and? (not? settings\silent) failed? -> panic.unstyled "Some tests failed!"
 ]
 
 define :unittTemplate is :plainTemplate [
@@ -94,7 +134,7 @@ if standalone? ::
         binary :string "Arturo interpreter path"
         jobs :integer "Maximum concurrent test files"
         output :string "Terminal detail (simple, full, or failures)"
-        reporter :string "Reporter (terminal)"
+        reporter :string "Reporter (terminal or json)"
         clean? [] "Alias for --failed-only"
         silent? [] "Ignore assertion failures for the exit status"
         icons? "Add emoji to terminal status labels"

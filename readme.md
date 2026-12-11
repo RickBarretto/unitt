@@ -86,6 +86,30 @@ On other platforms, Unitt cancels active workers.
 Set `jobs` or `failFast` in `config.art` or `unitt.toml` to change the defaults.
 CLI options take priority over `config.art`, then `unitt.toml`.
 
+### JSON reports
+
+Use `unitt --reporter:json` to write one compact JSON report to standard output.
+The versioned document includes the command exit code, aggregate and per-file
+test/assertion counts, ordered suite trees, process errors, and fail-fast counts.
+The `format` field is `unitt` and `version` is `1`. Failures still produce a
+nonzero command exit code, so the output can be piped to CI tooling while the
+process status remains meaningful. The `reporter` option can also be set in
+`config.art` or `unitt.toml`.
+
+Each file entry contains its path, process exit code, runner error (if any),
+diagnostics, counts, and an ordered suite tree. Case nodes include their status,
+assertion expressions and outcomes, and errors. The top-level summary uses the
+same status and assertion counts as the terminal report. `runnerErrors` contains
+configuration, discovery, and child-process errors with their stage and path.
+
+The CLI returns `0` for a passing run, `1` for test failures or test errors, and
+`2` for runner, configuration, or discovery errors. With `--silent`, assertion
+failures still appear in the report but do not change a successful exit code.
+
+```sh
+unitt --reporter:json > unitt-report.json
+```
+
 ### Asynchronous cases
 
 Use `it.async` or `test.async` for independent cases that wait on I/O. They run
