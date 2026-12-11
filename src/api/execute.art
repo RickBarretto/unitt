@@ -9,18 +9,11 @@ _fileError: $[file :string message :string][
     #[file: file result: null code: null diagnostics: [] error: message]
 ]
 
-_finishFile: $[file :string prefix :string spool :null :string process][
-    captured: null
-    if string? spool [
-        if exists? spool [
-            captured: read.file spool
-            delete spool
-        ]
-    ]
+_finishFile: $[file :string prefix :string process][
     if error? process -> return _fileError file process\message
     if null? process -> return null
 
-    lines: split.lines captured ?? process\output
+    lines: split.lines process\output
     frames: select lines 'line -> prefix? line prefix
 
     result: null
@@ -58,23 +51,15 @@ _finishFile: $[file :string prefix :string spool :null :string process][
 _startFile: $[file :string index :integer binary :string][
     token: join.with: "-" @[random 100000000 999999999 random 100000000 999999999]
     prefix: "unitt-v1:" ++ token ++ ":"
-    spool: null
     process: null
     arguments: @[file "--unittResult:" ++ token]
     launchError: try [
         switch (sys\os = 'windows) [
-            ; Isolated tasks crash on the Windows nightly. Redirect the output
-            ; so the async subprocess can finish without filling its pipe.
-            spool: join.path @[path\temp "unitt-" ++ token ++ ".out"]
-            command: {cmd.exe /d /s /c ">"} ++ spool ++ {" 2>&1 "} ++ binary ++ {" "} ++ file ++ {" --unittResult:}
+            command: {cmd.exe /d /s /c ""} ++ binary ++ {" "} ++ file ++ {" --unittResult:}
             process: execute.async.code command ++ token ++ {"}
         ][
             command: "exec '" ++ (replace binary "'" {'"'"'}) ++ "'"
-            ; Synchronous capture drains large output inside the isolated worker.
-            code: new [execute.code.args: [] ""]
-            set code 3 arguments
-            set code 4 command
-            process: do.async.isolated code
+            process: execute.async.code.args: arguments command
         ]
     ]
 
@@ -82,7 +67,6 @@ _startFile: $[file :string index :integer binary :string][
         index: index
         file: file
         prefix: prefix
-        spool: spool
         process: (error? launchError)? -> launchError -> process
     ]
 ]
@@ -94,7 +78,7 @@ _workerFinished?: $[worker][
 _workerOutcome: $[worker][
     process: worker\process
     if :task = type process -> process: wait process
-    _finishFile worker\file worker\prefix worker\spool process
+    _finishFile worker\file worker\prefix process
 ]
 
 executeAll: $[tests :block binary :string jobs :integer failFast :logical][
