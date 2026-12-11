@@ -89,9 +89,9 @@ On other platforms, Unitt cancels active workers.
 Set `jobs` or `failFast` in `config.art` or `unitt.toml` to change the defaults.
 CLI options take priority over `config.art`, then `unitt.toml`.
 
-Interactive terminal runs show progress as test files finish. The bar clears
-before the report. Use `--progress=false` or set `progress: false` in `config.art`
-to hide it. JSON and redirected output contain only the report.
+Progress appears by default in interactive terminal runs and clears before the
+report. To hide it, run `unitt --no-progress` or set `progress: false` in
+`config.art`.
 
 ### JSON reports
 

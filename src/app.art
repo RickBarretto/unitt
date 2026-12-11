@@ -40,7 +40,7 @@ _runTests: $[options :dictionary][
         overrides\clean: _cliSetting options\clean?
         overrides\silent: _cliSetting options\silent?
         overrides\failFast: _cliSetting options\["fail-fast?"]
-        overrides\progress: _cliSetting options\progress?
+        if options\["no-progress?"] -> overrides\progress: false
         settings: mergeSettings sources
         requestedReporter: settings\reporter
         setupStage: "discovery"
@@ -56,7 +56,13 @@ _runTests: $[options :dictionary][
         setupStage: "execution"
         minimumProgressWidth: 24
         if all? @[settings\progress settings\reporter = "terminal" terminal\tty? terminal\width >= minimumProgressWidth] [
-            progressBar: progressive\new.plain.static.simple.hide.colorless.headMark:"".label:"Test files" (size files)!
+            filledMark: terminal\unicode? ? -> "━" -> "="
+            trackMark: terminal\unicode? ? -> "─" -> "-"
+            color?: positive? terminal\colors
+            filledColor: color? ? -> #cyan -> #white
+            trackColor: color? ? -> #gray -> #white
+            progressBar: progressive\new.static.simple.hide.label:"Test files"
+                .onMark:filledMark.offMark:trackMark.onColor:filledColor.offColor:trackColor (size files)!
             progressBar\increase 0
         ]
         run: executeAll.onComplete: [
@@ -158,10 +164,10 @@ if standalone? ::
         clean? [] "Alias for --failed-only"
         silent? [] "Ignore assertion failures for the exit status"
         icons? "Add emoji to terminal status labels"
-        progress? [] "Show file progress in an interactive terminal"
     ] ++ @[
         to :word "failed-only?" "Show failures and errors only"
         to :word "fail-fast?" [] "Stop scheduling files after the first failure"
+        to :word "no-progress?" "Hide file progress"
     ]
     climax.template:'unitt [
         default: command "Run Arturo tests" [] .with: cliOptions [
