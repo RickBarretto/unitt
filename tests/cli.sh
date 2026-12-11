@@ -29,13 +29,13 @@ ARTURO
 
 printf '%s\n' 'silent = false' > unitt.toml
 printf '%s\n' 'path: "cases"' 'suffix: ".art"' 'silent: true' > config.art
-unitt --path cases --jobs=1 --failed-only > report
+unitt --path cases --jobs 1 --failed-only > report
 grep -q 'failing fixture' report
 if grep -q 'passing fixture' report; then
     exit 1
 fi
 
 status=0
-unitt --silent:false > report || status=$?
+unitt --silent=false > report || status=$?
 test "$status" -eq 1
 grep -q 'Some tests failed!' report

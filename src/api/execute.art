@@ -58,19 +58,19 @@ _finishFile: $[file :string prefix :string spool :null :string process][
 _startFile: $[file :string index :integer binary :string][
     token: join.with: "-" @[random 100000000 999999999 random 100000000 999999999]
     prefix: "unitt-v1:" ++ token ++ ":"
-    spool: null
+    spool: join.path @[path\temp "unitt-" ++ token ++ ".out"]
     process: null
     arguments: @[file "--unittResult:" ++ token]
     launchError: try [
         switch (sys\os = 'windows) [
             ; Isolated tasks crash on the Windows nightly. Redirect the output
             ; so the async subprocess can finish without filling its pipe.
-            spool: join.path @[path\temp "unitt-" ++ token ++ ".out"]
             command: {cmd.exe /d /s /c ">"} ++ spool ++ {" 2>&1 "} ++ binary ++ {" "} ++ file ++ {" --unittResult:}
             process: execute.async.code command ++ token ++ {"}
         ][
             command: "exec '" ++ (replace binary "'" {'"'"'}) ++ "'"
-            ; Synchronous capture drains large output inside the isolated worker.
+            ; A file carries the raw output across the isolated task boundary.
+            command: command ++ " > '" ++ (replace spool "'" {'"'"'}) ++ "' 2>&1"
             code: new [execute.code.args: [] ""]
             set code 3 arguments
             set code 4 command

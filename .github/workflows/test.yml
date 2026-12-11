@@ -70,7 +70,7 @@ jobs:
               run: |
                 mkdir no-tests
                 status=0
-                report=$(arturo --no-color src/app.art --reporter:json --path:no-tests --suffix:.art 2>runner-error) || status=$?
+                report=$(arturo --no-color src/app.art --reporter json --path no-tests --suffix .art 2>runner-error) || status=$?
                 test "$status" -eq 2
                 printf '%s\n' "$report" > report.json
                 arturo --no-color -e 'report: read.json "report.json"
@@ -87,7 +87,7 @@ jobs:
                 arturo --no-color tests/results.art
                 arturo --no-color tests/lifecycle.art
                 status=0
-                report=$(arturo --no-color src/app.art --path:tests --suffix:lifecycle.art 2>&1) || status=$?
+                report=$(arturo --no-color src/app.art --path tests --suffix lifecycle.art 2>&1) || status=$?
                 printf '%s\n' "$report"
                 test "$status" -eq 1
                 printf '%s\n' "$report" | grep -Fx 'Test file execution failed!'
@@ -97,18 +97,18 @@ jobs:
             - name: Test asynchronous cases
               run: |
                 arturo --no-color tests/async.art
-                arturo --no-color src/app.art --path:tests --suffix:async.art
+                arturo --no-color src/app.art --path tests --suffix async.art
 
             - name: Test lifetimes and scratch directories
               run: |
                 arturo --no-color tests/lifetimes.art --manualReport
                 status=0
-                report=$(arturo --no-color src/app.art --path:tests --suffix:lifetimes.art 2>&1) || status=$?
+                report=$(arturo --no-color src/app.art --path tests --suffix lifetimes.art 2>&1) || status=$?
                 test "$status" -eq 1
                 printf '%s\n' "$report" | grep -F 'Cleanup failed: case cleanup error'
                 printf '%s\n' "$report" | grep -F 'shared cleanup error'
                 arturo --no-color example/scratch.spec.art
-                arturo --no-color src/app.art --path:example --suffix:scratch.spec.art
+                arturo --no-color src/app.art --path example --suffix scratch.spec.art
 
             - name: Test parallel file execution
               run: bash tests/parallel.sh
@@ -125,7 +125,7 @@ jobs:
                     echo "✓ Test succeeded! :)"
                 else
                     echo "✗ Tests failed (exit status $status)"
-                    if [ -z "$output" ]; then printf '%s\n' "$report"; fi
+                    printf '%s\n' "$report"
                     echo ""
                     echo "$expected" > /tmp/expected.txt
                     echo "$output" > /tmp/output.txt
@@ -137,7 +137,7 @@ jobs:
               run: |
                 expected=$(grep -E '^[0-9]+ (tests|assertions) ' .github/workflows/expected.tests.out | tr -d '\r')
                 status=0
-                report=$(arturo --no-color src/app.art --suffix:'.test.art' 2>&1) || status=$?
+                report=$(arturo --no-color src/app.art --suffix '.test.art' 2>&1) || status=$?
                 output=$(printf '%s\n' "$report" | grep -E '^[0-9]+ (tests|assertions) ' | tr -d '\r')
 
                 if [ "$status" -eq 0 ] && [ "$output" = "$expected" ]; then
@@ -145,7 +145,7 @@ jobs:
                     exit 0
                 else
                     echo "✗ Tests failed (exit status $status)"
-                    if [ -z "$output" ]; then printf '%s\n' "$report"; fi
+                    printf '%s\n' "$report"
                     echo ""
                     echo "$expected" > /tmp/expected.txt
                     echo "$output" > /tmp/output.txt
