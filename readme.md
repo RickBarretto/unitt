@@ -68,6 +68,13 @@ binary: "./bin/arturo"     ; Arturo Binary
 unitt
 ```
 
+Run `unitt --help` for the available options. Options with values accept
+`--name value`, `--name=value`, and `--name:value`. For example,
+`unitt --path tests --suffix .test.art` selects a directory and file suffix.
+
+When running Unitt from a source checkout, install its CLI dependency first
+with `arturo -p install climax 0.1.0`.
+
 ### Running files in parallel
 
 Unitt runs up to four test files at a time and displays their results in path order.

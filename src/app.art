@@ -1,37 +1,45 @@
-; UI import
-import ./{api/help}!
-import ./{api/settings}!
+;; name: unitt
+;; description: « Lean unit testing for Arturo
+;; version: « unreleased
 
-; API imports
+import.version:0.1.0 "climax"!
+
+import ./{api/settings}!
 import ./{api/execute}!
 import ./{api/result}!
 import ./{api/terminal}!
 
 
-if standalone? ::
+_cliSetting: $[value][
+    ; Config-backed switches default to [] so an explicit false overrides configuration.
+    if block? value -> return null
+    ensure.that: "Expected a boolean switch." -> logical? value
+    value
+]
 
-    if helpAsked? arg [
-        print help
-        exit
+_runTests: $[options :dictionary][
+    overrides: #[
+        path: options\path
+        suffix: options\suffix
+        binary: options\binary
+        jobs: options\jobs
+        clean: _cliSetting options\clean?
+        silent: _cliSetting options\silent?
+        failFast: _cliSetting options\["fail-fast?"]
     ]
+    settings: mergeSettings @[fileSettings "unitt.toml" fileSettings "config.art" overrides]
 
-    settings: mergeSettings @[
-        fileSettings "unitt.toml"
-        fileSettings "config.art"
-        args
-    ]
-
-    if key? args 'reporter [
-        ensure.that: "The available reporter is terminal." -> "terminal" = to :string args\reporter
+    unless null? options\reporter [
+        ensure.that: "The available reporter is terminal." -> options\reporter = "terminal"
     ]
 
     files: findTests settings\path settings\suffix
     ensure.that: "No test found!" -> not? empty? files
     run: executeAll files settings\binary settings\jobs settings\failFast
     mode: "simple"
-    if or? settings\clean (key? args "failed-only") -> mode: "failures"
-    if key? args 'output -> mode: to :string args\output
-    icons?: key? args 'icons
+    if or? settings\clean options\["failed-only?"] -> mode: "failures"
+    mode: options\output ?? mode
+    icons?: options\icons?
     color?: and? terminal\tty? (positive? terminal\colors)
     reports: new []
     fatal?: false
@@ -48,7 +56,7 @@ if standalone? ::
         unless null? outcome\error [
             fatal?: true
             append 'messages outcome\error
-            unless null? outcome\code -> append 'messages ~"Process exit code |outcome\code|"
+            unless null? outcome\code -> append 'messages join.words @["Process exit code" outcome\code]
             append 'messages outcome\diagnostics
         ]
         append 'reports @[#[filename: outcome\file tree: tree errors: messages]]
@@ -56,7 +64,47 @@ if standalone? ::
     print renderTerminal reports mode icons? color?
 
     if or? (positive? run\cancelled) (positive? run\unstarted) [
-        print ~"Stopped early (|run\cancelled| cancelled, |run\unstarted| not started)."
+        print join @[
+            "Stopped early (" run\cancelled " cancelled, " run\unstarted " not started)."
+        ]
     ]
     if fatal? -> panic.unstyled "Test file execution failed!"
     if and? (not? settings\silent) failed? -> panic.unstyled "Some tests failed!"
+]
+
+define :unittTemplate is :plainTemplate [
+    defaultLabel: method [value :string][
+        if value = "[]" -> return ""
+        " (default: " ++ value ++ ")"
+    ]
+
+    renderUnknownOption: method [label :string bad :block][
+        panic.unstyled.code:2 "Unknown option: " ++ join.words bad
+    ]
+
+    renderTooManyArgs: method [label :string got :integer max :integer][
+        panic.unstyled.code:2 "Unexpected positional arguments. Use --path to select tests."
+    ]
+]
+
+if standalone? ::
+    cliOptions: [
+        path :string "Test directory"
+        suffix :string "Test file suffix"
+        binary :string "Arturo interpreter path"
+        jobs :integer "Maximum concurrent test files"
+        output :string "Terminal detail (simple, full, or failures)"
+        reporter :string "Reporter (terminal)"
+        clean? [] "Alias for --failed-only"
+        silent? [] "Ignore assertion failures for the exit status"
+        icons? "Add emoji to terminal status labels"
+    ] ++ @[
+        to :word "failed-only?" "Show failures and errors only"
+        to :word "fail-fast?" [] "Stop scheduling files after the first failure"
+    ]
+    climax.template:'unitt [
+        default: command "Run Arturo tests" [] .with: cliOptions [
+            unless empty? rest -> panic.unstyled.code:2 "Unexpected arguments after --."
+            _runTests opts
+        ]
+    ]

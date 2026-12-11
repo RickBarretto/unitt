@@ -1,7 +1,7 @@
 entry:      "src/unitt"
 executable: "src/app"
-depends:    []
-requires:   [> 0.9.84]
+depends:    [[climax = 0.1.0]]
+requires:   [>= 0.10.0]
 
 name: "unitt"
 description: "Lean unit testing tool for Arturo"
