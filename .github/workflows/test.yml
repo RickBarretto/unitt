@@ -111,6 +111,7 @@ jobs:
                 arturo --no-color src/app.art --path example --suffix scratch.spec.art
 
             - name: Test parallel file execution
+              timeout-minutes: 2
               run: bash tests/parallel.sh
 
             - name: Test spec files
