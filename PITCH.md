@@ -11,7 +11,7 @@ Unitt should make it easy to run the whole suite and see what needs fixing. Toda
 
 ## What a v4 run should feel like
 
-Run `unitt` and get one complete report, with failed assertions and file errors tied to the files that produced them. Run up to four files in parallel by default and keep the final report in a stable order. Use `--jobs:1` for suites that deliberately share external state. Use `--fail-fast` when a CI job should stop early to save time and compute. A file that crashes must make the command fail, even if the other files pass.
+Run `unitt` and get one complete report, with failed assertions and file errors tied to the files that produced them. Run up to four files in parallel by default and keep the final report in a stable order. Use `--jobs 1` for suites that deliberately share external state. Use `--fail-fast` when a CI job should stop early to save time and compute. A file that crashes must make the command fail, even if the other files pass.
 
 Within a file, ordinary cases keep their declaration order. Use `it.async` when independent cases spend time waiting on I/O and can overlap. (`test.async` remains an alias.) Each case gets its own assertion collector and fixture lifecycle. Unitt joins outstanding cases at suite boundaries and before synchronous cases or reporting. File-level subprocesses provide parallel execution. Async cases use Arturo’s cooperative tasks within a file. [Arturo Tasks documentation](https://arturo-lang.io/latest/documentation/library/tasks)
 
@@ -69,4 +69,4 @@ Give each file one execution context. The file and each suite own their fixtures
 
 ## Terminal reports
 
-The default `--output:simple` lists each case and expands failures. Use `--output:full` for every assertion and `--output:failures` (also `--failed-only` or `--clean`) for problems and their containing suites. These views share the same totals. Cases that finish without assertions are pending. Use `--icons` for emoji labels and `--no-color` to disable ANSI color.
+The default `--output simple` lists each case and expands failures. Use `--output full` for every assertion and `--output failures` (also `--failed-only` or `--clean`) for problems and their containing suites. These views share the same totals. Cases that finish without assertions are pending. Use `--icons` for emoji labels and `--no-color` to disable ANSI color.

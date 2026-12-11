@@ -38,7 +38,7 @@ ARTURO
 
 run() {
     status=0
-    arturo --no-color src/app.art --path:cases --suffix:.art "$@" > report 2>&1 || status=$?
+    arturo --no-color src/app.art --path cases --suffix .art "$@" > report 2>&1 || status=$?
     if [ "$status" -ne 1 ] || ! grep -q 'Some tests failed!' report; then
         cat report
         return 1
@@ -46,7 +46,7 @@ run() {
 }
 
 touch requireOverlap
-run --jobs:2
+run --jobs 2
 order=$(tr -d '\r' < report |
     sed -n -e 's/.*PASS  *slow pass$/a/p' -e 's/.*FAIL  *fast failure$/b/p' -e 's/.*PASS  *verbose pass$/c/p')
 test "$order" = "$(printf 'a\nb\nc')"
@@ -54,7 +54,7 @@ test -e c.started
 test ! -e .unitt
 
 rm a.started a.finished c.started
-run --jobs:2 --fail-fast
+run --jobs 2 --fail-fast
 test ! -e c.started
 if [ "$(arturo --no-color -e 'prints sys\os')" = windows ]; then
     grep -q '0 cancelled, 1 not started' report
@@ -65,7 +65,7 @@ else
 fi
 
 rm requireOverlap
-run --jobs:1 --fail-fast
+run --jobs 1 --fail-fast
 grep -q '0 cancelled, 1 not started' report
 test -e a.finished
 test ! -e c.started
@@ -77,13 +77,13 @@ import ./{../src/unitt}!
 it "runs after a crash" [expects -> true]
 ARTURO
 status=0
-arturo --no-color src/app.art --path:errors --suffix:.art --jobs:1 --silent > report 2>&1 || status=$?
+arturo --no-color src/app.art --path errors --suffix .art --jobs 1 --silent > report 2>&1 || status=$?
 test "$status" -eq 2
 grep -q 'worker crashed' report
 grep -q 'runs after a crash' report
 
 status=0
-arturo --no-color src/app.art --path:errors --suffix:.art --jobs:1 --silent --reporter:json > json-report 2> json-error || status=$?
+arturo --no-color src/app.art --path errors --suffix .art --jobs 1 --silent --reporter json > json-report 2> json-error || status=$?
 test "$status" -eq 2
 arturo --no-color -e 'report: read.json "json-report"
 ensure -> report\exitCode = 2
@@ -115,7 +115,7 @@ it "owns a distinct case fixture" [
     expects -> dir <> read.file "fixture-a"
 ]
 ARTURO
-if ! arturo --no-color src/app.art --path:fixtures --suffix:.art --jobs:2 > report 2>&1; then
+if ! arturo --no-color src/app.art --path fixtures --suffix .art --jobs 2 > report 2>&1; then
     cat report
     exit 1
 fi

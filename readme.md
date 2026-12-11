@@ -68,10 +68,16 @@ binary: "./bin/arturo"     ; Arturo Binary
 unitt
 ```
 
+Run `unitt --help` for the available options. Pass option values as separate arguments. For example,
+`unitt --path tests --suffix .test.art` selects a directory and file suffix.
+
+When running Unitt from a source checkout, install its CLI dependency first
+with `arturo -p install climax 0.1.0`.
+
 ### Running files in parallel
 
 Unitt runs up to four test files at a time and displays their results in path order.
-Use `unitt --jobs:1` if files share state or have to run in order. Use
+Use `unitt --jobs 1` if files share state or have to run in order. Use
 `unitt --fail-fast` to stop scheduling files after the first reported failure.
 On Windows, files already running finish before Unitt reports the result.
 On other platforms, Unitt cancels active workers.
@@ -81,7 +87,7 @@ CLI options take priority over `config.art`, then `unitt.toml`.
 
 ### JSON reports
 
-Use `unitt --reporter:json` to write one compact JSON report to standard output.
+Use `unitt --reporter json` to write one compact JSON report to standard output.
 The versioned document includes the command exit code, aggregate and per-file
 test/assertion counts, ordered suite trees, process errors, and fail-fast counts.
 The `format` field is `unitt` and `version` is `1`. Failures still produce a
@@ -100,7 +106,7 @@ The CLI returns `0` for a passing run, `1` for test failures or test errors, and
 failures still appear in the report but do not change a successful exit code.
 
 ```sh
-unitt --reporter:json > unitt-report.json
+unitt --reporter json > unitt-report.json
 ```
 
 ### Asynchronous cases
