@@ -1,6 +1,6 @@
 entry:      "src/unitt"
 executable: "src/app"
-depends:    [[climax = 0.1.0]]
+depends:    [[climax = 0.1.0] [progressive = 0.0.3]]
 requires:   [>= 0.10.0]
 
 name: "unitt"

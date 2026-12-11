@@ -60,8 +60,10 @@ jobs:
                 # (in other OSes. it just does nothing harmful)
                 cd $GITHUB_WORKSPACE
 
-            - name: Install CLI dependency
-              run: arturo -p install climax 0.1.0
+            - name: Install CLI dependencies
+              run: |
+                arturo -p install climax 0.1.0
+                arturo -p install progressive 0.0.3
 
             - name: Test Climax CLI
               run: bash tests/cli.sh
