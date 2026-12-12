@@ -121,11 +121,12 @@ first differing line and column of text, hexadecimal byte offsets for
 binary data, and a path for nested blocks and dictionaries. The terminal
 shows bounded excerpts. JSON includes the operands of a failed comparison.
 
-### Select tests by tag or category
+### Selecting tests by label
 
-Add `.tags:` or `.category:` to `it` or `test`. Each accepts one name or a
-block of names. Names can be words, literals or strings and matching is
-case-sensitive. Both attributes contribute to the same set of labels.
+Give a test one or more labels with `.tags:` or `.category:`. Both attributes
+work on `it` and `test`. A label can be a word, literal or string, and names
+are case-sensitive. Categories and tags belong to the same label set, so the
+runner can select them with one consistent filter.
 
 ```arturo
 describe "payments" [
@@ -135,28 +136,33 @@ describe "payments" [
 ]
 ```
 
-Use `--only` or `--with` to include cases matching any listed label. The two
-options combine their lists. Separate multiple names with commas. Use
-`--exclude` to omit matching cases, even if they also match an included
-label. `--unskip` runs selected cases marked `.skip`, including conditional
-skips. Without it, matching skipped cases remain skipped.
+Run cases with any requested label by passing a comma-separated list to
+`--only` or `--with`. These options combine their lists. Add `--exclude` to
+remove matching labels from the selection. `--unskip` runs selected cases
+that carry `.skip`, including conditional skips.
 
 ```sh
 unitt --only fast,api
 unitt --with integration --exclude slow
 unitt --only api --unskip
+```
+
+Filters work with normal discovery, a single file, a specific case ID, JSON
+reports, parallel execution and watch mode. For example, to run only API cases
+in one file, including skipped cases, use:
+
+```sh
 unitt --file specs/payments.spec.art --only api --unskip
 ```
 
-`--file` runs one specific file. Combine it with `--case` to select a case
-ID from a report. Filters and `--unskip` also work with `--path`, parallel
-workers, JSON and watch mode. Filtered-out cases and their per-case fixtures
-are not run or counted. File and suite declarations, including shared
-fixtures, still execute. A filter matching no cases returns exit code 2.
-The case IDs remain the same when filters change.
+A filtered-out case does not run its body or per-case fixtures, and does not
+appear in totals. File and suite declarations still run, including shared
+fixtures. A selection that matches no cases returns exit code 2. Case IDs are
+assigned before filtering, so they remain stable when filter options change.
+If a failed case was run with `--unskip`, its printed rerun command includes
+that option.
 
-Programmatic callers can pass blocks of strings using `unitt\run.only:`
-and `unitt\run.exclude:`, along with `.unskip`:
+Code using the programmatic runner can pass blocks of label strings:
 
 ```arturo
 report: unitt\run.only:["api"].exclude:["slow"].unskip "specs/payments.spec.art"
