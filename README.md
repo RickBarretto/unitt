@@ -21,8 +21,6 @@
 Write unit tests with Arturo blocks. Unitt runs test files in parallel and gives you a diff and a rerun command when a case fails.
 
 ```arturo
-import {unitt}!
-
 slug: $[title :string][replace (lower title) " " "-"]
 
 describe "Article slugs" [
@@ -117,7 +115,7 @@ report: unitt\run.only: ["fast"] "specs/slug.spec.art"
 print unitt\render 'terminal report
 ```
 
-To make a test file runnable on its own, add `if standalone? [unitt\report 'simple]` at the end. Then run `arturo specs/slug.spec.art` directly.
+To make a test file runnable on its own, start it with `import {unitt}!` and add `if standalone? [unitt\report 'simple]` at the end. Then run `arturo specs/slug.spec.art` directly.
 
 ## Documentation
 

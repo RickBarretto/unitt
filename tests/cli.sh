@@ -15,6 +15,7 @@ printf '%s\n' "$help" | grep -q -- '--fail-fast'
 printf '%s\n' "$help" | grep -q -- '--no-progress'
 version=$(unitt --version)
 test -n "$version"
+test "$(unitt -v)" = "$version"
 
 status=0
 unitt --unknown-option > report || status=$?
@@ -22,14 +23,17 @@ test "$status" -eq 2
 grep -q 'Unknown option: unknown-option' report
 
 mkdir cases
+printf '%s\n' 'helperValue: 42' > helper.art
 cat > cases/example.art <<'ARTURO'
-import ./{../src/unitt}!
-it "passing fixture" [expects -> true]
+import ./"../helper.art"!
+it "passing fixture" [expects -> helperValue = 42]
 it "failing fixture" [expects -> false]
 ARTURO
 
 printf '%s\n' 'silent = false' > unitt.toml
 printf '%s\n' 'path: "cases"' 'suffix: ".art"' 'silent: true' > config.art
+unitt --file cases/example.art > report
+grep -Fq 'PASS    passing fixture' report
 unitt --path cases --jobs 1 --failed-only > report
 grep -q 'failing fixture' report
 if grep -Eq 'passing fixture|Test files' report; then

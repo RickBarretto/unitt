@@ -1,6 +1,6 @@
 # Command line
 
-Run `unitt` to discover `*.spec.art` files under `specs`. Pass option values as separate arguments. `unitt --help` lists all options.
+Run `unitt` to discover `*.spec.art` files under `specs`. Pass option values as separate arguments. `unitt --help` lists all options. The runner loads Unitt before each test file. Use `unitt --version` or `unitt -v` to print its version.
 
 ## Parallel runs and configuration
 
