@@ -1,38 +1,126 @@
-# Unitt
+<h1 align="center">Unitt</h1>
 
-Lean testing for Arturo. Write a test, run it, and get a report you can act on.
+<p align="center"><i>Unit testing for Arturo.</i></p>
 
 ```arturo
 import {unitt}!
 
-describe "addition" [
-    it "adds two numbers" [
-        expects.be: 'equal? @[4 2 + 2]
+slug: $[title :string][replace (lower title) " " "-"]
+
+describe "Article slugs" [
+    it.tags: 'fast "joins words with hyphens" [
+        expects.be: 'equal? @["hello-arturo" slug "Hello Arturo"]
     ]
 ]
 ```
 
-Save this as `specs/math.spec.art`, then install Unitt and run it:
+<p align="center">
+    <img src="./docs/arturo-light-mode.png#gh-light-mode-only" width="20" alt="Arturo logo" />
+    <img src="./docs/arturo-dark-mode.png#gh-dark-mode-only" width="20" alt="Arturo logo" />
+    <br />
+    <a href="https://arturo-lang.io/"><img src="https://img.shields.io/badge/Arturo-0.11-6A156B?style=flat&amp;labelColor=000000" alt="Arturo 0.11" /></a>
+    &nbsp;
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-000000?style=flat" alt="MIT License" /></a>
+</p>
+
+[Quick start](#quick-start) · [Run tests](#run-tests) · [Write tests](#write-tests) ·
+[Use from Arturo](#use-from-arturo) · [Documentation](#documentation)
+
+**See what failed.** Unitt pinpoints changes in text, binary data, and nested values, then prints a command to rerun the failing case.
+
+**Run files in parallel.** Use `.async` for cases that can overlap while waiting on I/O, and `--watch` to rerun your selection as you edit.
+
+**Get results in Arturo or JSON.** Feed results into your own scripts or CI. Plugins can add assertions and reporters.
+
+## Quick start
+
+Install Unitt with Arturo 0.11. Save the example above as `specs/slug.spec.art`, then run `unitt` from your project root.
 
 ```sh
 arturo -p install unitt
 unitt
 ```
 
-<img alt="Unitt running a test file in an Ubuntu terminal" src="./docs/unitt-terminal.png" width="720" />
+Unitt discovers files ending in `.spec.art` under `specs` by default. `describe` groups related cases, `it` names a case, and `expects` records an assertion. For equality checks, put the expected value first so the report shows a diff in the right direction.
 
-Unitt runs files in parallel, overlaps async cases, and reports failures with useful diffs and a copyable command to rerun the case. Select tests by tag, run skipped cases on demand, or keep a selection running with watch mode. Results can also be consumed as JSON or through the Arturo API.
+## At a glance
 
-```sh
-unitt --file specs/math.spec.art
-unitt --only fast,api --exclude slow
-unitt --only api --unskip
-unitt --watch
-unitt --reporter json > report.json
+<p align="center">
+    <img src="./docs/unitt-terminal.png" width="720" alt="Unitt reporting passing, skipped, and failing cases in a terminal, with a command to rerun the failure." />
+</p>
+
+Change the separator in `slug` to `_` and run the example again. The report points to the first difference and includes the command for that case.
+
+```text
+specs/slug.spec.art
+  Article slugs
+    FAIL    joins words with hyphens
+      equal? "hello-arturo" "hello_arturo"
+        Line 1, column 6
+        - "hello-arturo"
+        + "hello_arturo"
+      unitt --file 'specs/slug.spec.art' --case u29e17ee32ac1
+
+1 tests       0 passed · 1 failed · 0 error · 0 skipped · 0 pending
+1 assertions  0 passed · 1 failed
+Some tests failed!
 ```
 
-Use `it.async` for asynchronous cases, `.cases:` for tables of inputs, and `lifetime` for setup and cleanup. The familiar `suite`, `test`, and `assert` names are also available.
+## Run tests
 
-Explore the [test API](docs/API.md), [CLI and configuration](docs/CLI.md), [programmatic runner](docs/PROGRAMMATIC.md), and [plugin API](docs/PLUGINS.md). Upgrading? Read the [v2 and v3 migration guide](docs/MIGRATION.md). Contributors can find the architecture in [CONTRIBUTING.md](CONTRIBUTING.md).
+`--file` runs one file. `--only` selects cases with any of the requested tags or categories, and `--exclude` removes matching cases. Add `--unskip` to run skipped cases in the same selection.
 
-[Changelog](CHANGELOG.md) · [License](LICENSE)
+```sh
+unitt --file specs/slug.spec.art
+unitt --only fast
+unitt --only fast,api --exclude slow
+unitt --only fast --unskip
+unitt --file specs/slug.spec.art --watch
+```
+
+Use `--failed-only` to focus on failures and errors. In CI, `--reporter json` writes one report to standard output and preserves the exit status. A passing run returns `0`, test failures and errors return `1`, and runner errors return `2`.
+
+```sh
+unitt --reporter json > unitt-report.json
+```
+
+## Write tests
+
+Add this case to the example file to check several inputs with one body. Each row gets its own result and can be rerun on its own.
+
+```arturo
+it.cases: #[
+    args: [title expected]
+    rows: [["Release Notes" "release-notes"] ["Arturo" "arturo"]]
+] "formats article titles" [
+    expects.be: 'equal? @[expected slug title]
+]
+```
+
+Use `lifetime.each` for setup and cleanup around every case, or `lifetime.each.scratch` when each case needs a temporary directory. Use `.async` on a case that should overlap with others or await a task returned from its body. The `suite`, `test`, and `assert` names are available for projects that use the xUnit style.
+
+## Use from Arturo
+
+Call `unitt\run` with the files you want to run. It returns the same report as the JSON reporter, so your script can inspect the results, decide what to do on failure, or format the report with `unitt\render`.
+
+```arturo
+import {unitt}!
+
+report: unitt\run.only: ["fast"] "specs/slug.spec.art"
+print unitt\render 'terminal report
+```
+
+To make a test file runnable on its own, add `if standalone? [unitt\report 'simple]` at the end. Then run `arturo specs/slug.spec.art` directly.
+
+## Documentation
+
+| Looking for… | Read |
+| --- | --- |
+| Test selection, watch mode, configuration, and CI output | [CLI guide](docs/CLI.md) |
+| Assertions, fixtures, async cases, and standalone scripts | [Test API](docs/API.md) |
+| Running files and handling reports from Arturo | [Programmatic use](docs/PROGRAMMATIC.md) |
+| Custom assertions, reporters, and lifecycle events | [Plugin API](docs/PLUGINS.md) |
+| What changes when upgrading from v2 or v3 | [Migration guide](docs/MIGRATION.md) |
+| How Unitt is built and how to contribute | [Contributing](CONTRIBUTING.md) |
+
+[Changelog](CHANGELOG.md) · [MIT License](LICENSE)
