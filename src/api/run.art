@@ -1,116 +1,221 @@
-; A frame owns its fixtures, pending tasks, and case results. A suite
-; inherits its parent frame through the DSL call scope.
-executionFrame: $[name :string parent :dictionary :null][
-    frame: lifetimeFrame name
-    frame\parent: parent
-    frame\pending: []
-    frame\results: []
-    frame\tree: #[kind: "suite" description: name children: [] errors: []]
-    frame
+engine: module ::
+
+import ./"lifecycle.art"!
+import ./"test.art"!
+import ./"result.art"!
+
+limit: (key? args 'unittLimit)? -> to :integer args\unittLimit -> 8
+selected: (key? args 'unittCaseId)? -> to :string args\unittCaseId -> ""
+reportedFailure: false
+
+frame: method [name parent id][
+    scope: \life\frame name
+    scope\pending: []
+    scope\ordinal: 0
+    scope\each: (null? parent)? -> [] -> new parent\each
+    scope\tree: #[kind: "suite" id: id description: name children: [] errors: []]
+    scope
 ]
 
-define :UnittRun [
-    init: method [][
-        this\root: executionFrame "the file" null
-        this\suites: []
-        this\reportedFailure: false
-    ]
+; Initialize lazily, including for standalone files without any suites.
+root: null
+current: method [][
+    if set? 'unittSuiteFrame -> return var 'unittSuiteFrame
+    if null? \root -> \root: \frame "the file" null "root"
+    \root
+]
 
-    payload: method [][
-        #[standalone: this\root\results specs: this\suites
-            reportedFailure: this\reportedFailure tree: this\root\tree]
-    ]
+nextId: method [scope description][
+    inc 'scope\ordinal
+    "u" ++ take (digest.sha256 express @[scope\tree\id scope\ordinal description]) 12
+]
 
-    completeSuite: method [frame :dictionary][
-        summary: #[description: frame\name tests: frame\results]
-        this\suites: this\suites ++ @[summary]
-    ]
-
-    drain: method [frame :dictionary][
-        pending: frame\pending
-        frame\pending: []
-        loop pending 'entry [
-            result: wait entry\task
-            if error? result [
-                result: #[kind: "case" description: entry\description status: "error"
-                    assertions: [] errors: @[result\message]]
-            ]
-            set frame\tree\children entry\index result
-            frame\results: frame\results ++ @[#[description: result\description assertions: result\assertions]]
+drain: method [scope][
+    pending: scope\pending
+    scope\pending: []
+    loop pending 'entry [
+        result: wait entry\task
+        unless dictionary? result [
+            resultMessage: (error? result)? -> result\message -> "Case task cancelled."
+            result: entry\collector
+            result\status: "error"
+            result\errors: @[resultMessage]
         ]
+        set scope\tree\children entry\index result
     ]
 ]
 
-currentFrame: $[run :UnittRun][
-    (set? 'unittSuiteFrame)? -> var 'unittSuiteFrame -> run\root
+describe: method.public [_description _actions][
+    _parent: \current
+    \drain _parent
+    _id: \nextId _parent _description
+    unittSuiteFrame: \frame _description _parent _id
+    _parent\tree\children: _parent\tree\children ++ @[unittSuiteFrame\tree]
+    emit.with: #[event: "suiteStarted" id: _id description: _description] unittEvent
+    failure: try [do _actions]
+    \drain unittSuiteFrame
+    cleanupErrors: \life\leave unittSuiteFrame
+    problems: map cleanupErrors 'problem -> problem\message
+    if error? failure -> problems: prepend problems @[failure\message]
+    unittSuiteFrame\tree\errors: problems
+    counts: \model\summary unittSuiteFrame\tree
+    emit.with: #[event: "suiteFinished" id: _id description: _description
+        failed: positive? (counts\failed + counts\error + counts\scopeErrors)
+        cleanupErrors: size cleanupErrors] unittEvent
+    if and? (not? empty? \selected) [and? (zero? counts\tests) (zero? counts\scopeErrors)] [
+        _parent\tree\children: chop _parent\tree\children
+    ]
+    \life\raise failure cleanupErrors
 ]
 
-caseFixtures: $[frame :dictionary][
-    if null? frame\parent -> return frame\each
-    (caseFixtures frame\parent) ++ frame\each
-]
-
-caseFailed?: $[assertions :block][
-    some? assertions 'assertion -> not? last assertion
-]
-
-runCase: $[unittCase :UnittTest unittAction :block unittFixtures :block unittAsync? :logical unittArgs :block unittRow :block][
-    unittDescription: unittCase\description
-    unittSkipped?: unittCase\skip? ?? false
-    _unittEmit "caseStarted" #[description: unittDescription skipped: unittSkipped?]
-    unittFixtureFrame: lifetimeFrame unittDescription
-
+runCase: method [unittCase unittAction unittFixtures unittAsync? unittArgs unittRow][
+    unittSkipped?: unittCase\status = "skipped"
+    emit.with: #[event: "caseStarted" id: unittCase\id suiteId: unittCase\suiteId
+        description: unittCase\description skipped: unittSkipped?] unittEvent
+    unittFixtureFrame: \life\frame unittCase\description
     failure: try [
         unless unittSkipped? [
             loop.with:'unittIndex unittArgs 'unittArg [
                 let (to :literal unittArg) unittRow\[unittIndex]
             ]
-            loop unittFixtures 'unittFixture -> _unittEnter unittFixture unittFixtureFrame
-            switch (or? unittAsync? (not? empty? unittFixtures)) [
-                _unittEvaluate unittAction
+            loop unittFixtures 'unittFixture -> \life\enter unittFixture unittFixtureFrame
+            switch unittAsync? [
+                \life\evaluate unittAction
             ][
-                do unittAction
+                ; Synchronous bodies never implicitly await returned tasks.
+                discard @[do unittAction]
             ]
         ]
     ]
-    cleanupErrors: _unittLeave unittFixtureFrame
-    failed?: or? (caseFailed? unittCase\assertions) (or? (error? failure) (not? empty? cleanupErrors))
-    _unittEmit "caseFinished" #[description: unittCase\description
-        skipped: unittCase\skip? ?? false failed: failed?
-        assertions: size unittCase\assertions]
-    status: "passed"
+    cleanupErrors: \life\leave unittFixtureFrame
     errors: map cleanupErrors 'problem -> "Cleanup failed: " ++ problem\message
     if error? failure -> errors: prepend errors @[failure\message]
-    when [
-        unittSkipped? -> status: "skipped"
-        not? empty? errors -> status: "error"
-        failed? -> status: "failed"
-        empty? unittCase\assertions -> status: "pending"
+    unittCase\errors: errors
+    unless unittSkipped? [
+        when [
+            not? empty? errors -> unittCase\status: "error"
+            empty? unittCase\assertions -> unittCase\status: "pending"
+            (some? unittCase\assertions 'item [not? item\passed]) -> unittCase\status: "failed"
+            true -> unittCase\status: "passed"
+        ]
     ]
-    #[kind: "case" description: unittCase\description status: status
-        assertions: unittCase\assertions errors: errors]
+    emit.with: #[event: "caseFinished" id: unittCase\id suiteId: unittCase\suiteId
+        description: unittCase\description skipped: unittSkipped?
+        failed: in? unittCase\status ["error" "failed"] assertions: size unittCase\assertions] unittEvent
+    remove.key unittCase 'trial?
 ]
 
-scheduleCase: $[run :UnittRun frame :dictionary description :string action :block options :dictionary arguments :block row :block][
-    skipped?: (key? options 'skip)? -> (options\skip ?? false) -> false
-    async?: (key? options 'async)? -> (options\async ?? false) -> false
-    caseValue: to.skip: skipped? :UnittTest @[description]!
-    fixtures: caseFixtures frame
-
-    switch (and? async? (not? skipped?)) [
-        index: size frame\tree\children
-        frame\tree\children: frame\tree\children ++ @[null]
-        task: do.async [runCase caseValue action fixtures true arguments row]
-        frame\pending: frame\pending ++ @[#[task: task index: index description: description]]
+schedule: method [_scope _description _action _options _arguments _row][
+    _id: \nextId _scope _description
+    if and? (not? empty? \selected) (_id <> \selected) -> return ø
+    _skipped?: (key? _options 'skip)? -> (_options\skip ?? false) -> false
+    _async?: (key? _options 'async)? -> (_options\async ?? false) -> false
+    _collector: #[kind: "case" id: _id suiteId: _scope\tree\id description: _description
+        code: express.pretty _action attachments: #[] assertions: [] errors: [] trial?: false
+        status: (_skipped?)? -> "skipped" -> "pending"]
+    _fixtures: _scope\each
+    switch and? _async? (not? _skipped?) [
+        if (size _scope\pending) >= \limit -> \drain _scope
+        _index: size _scope\tree\children
+        _scope\tree\children: _scope\tree\children ++ @[null]
+        _task: do.async [\runCase _collector _action _fixtures true _arguments _row]
+        _scope\pending: _scope\pending ++ @[#[task: _task index: _index collector: _collector]]
     ][
-        run\drain frame
-        result: runCase caseValue action fixtures false arguments row
-        frame\results: frame\results ++ @[#[description: result\description assertions: result\assertions]]
-        frame\tree\children: frame\tree\children ++ @[result]
+        \drain _scope
+        result: \runCase _collector _action _fixtures false _arguments _row
+        _scope\tree\children: _scope\tree\children ++ @[result]
     ]
 ]
 
-validateCases: $[cases :any][
+declare: method.public [_description _action _options][
+    _scope: \current
+    switch key? _options 'cases [
+        _cases: _options\cases
+        _invalid: try [\validateCases _cases]
+        if error? _invalid -> throw.as: unittDeclarationError _invalid\message
+        loop _cases\rows '_row [
+            _name: _description ++ " " ++ express _row
+            \schedule _scope _name _action _options _cases\args _row
+        ]
+    ][
+        \schedule _scope _description _action _options [] []
+    ]
+]
+
+lifetime: method.public.inline [_declaration _options][
+    if set? 'unittCase -> throw.as: unittDeclarationError "Declare lifetime at file or suite scope."
+    \register _declaration \current
+        (and? (key? _options 'each) [_options\each])
+        ((and? (key? _options 'scratch) [_options\scratch])? -> 'dir -> null)
+]
+
+register: method.inline [_body _owner _each _binding][
+    \install _owner _each \life\parseLifetime _body _binding _owner\name
+]
+
+install: method.inline [_owner _each _fixture][
+    unless and? (null? _fixture\binding) (empty? _fixture\setup) [
+        switch _each [
+            _owner\each: _owner\each ++ @[_fixture]
+        ][
+            \life\enter _fixture _owner
+        ]
+    ]
+]
+
+scratch: method.public [_action _binding][
+    _owner: \life\frame "scratch"
+    _fixture: #[setup: [] cleanup: [] binding: _binding]
+    err: try [\life\enter _fixture _owner \life\evaluate _action]
+    \life\raise err (\life\leave _owner)
+]
+
+active: method [][
+    unless set? 'unittCase -> throw.as: unittDeclarationError "This operation requires a running test case."
+    var 'unittCase
+]
+
+expect: method.public [_expression _options][
+    \checks\expect \active _expression _options
+]
+
+attach: method.public [key value append?][
+    target: \active
+    if append? [
+        unless string? value -> throw.as: unittExtensionError "attach.append expects a string."
+        if key? target\attachments key -> value: target\attachments\[key] ++ value
+    ]
+    target\attachments\[key]: new value
+]
+
+record: method.public [description passed details][
+    \checks\record \active description passed details
+]
+
+trial: method.public [_action][
+    _parent: \active
+    unittCase: #[trial?: true description: _parent\description assertions: [] attachments: #[]]
+    failure: try [\life\evaluate _action]
+    if error? failure -> throw failure
+    passed: and? (not? empty? unittCase\assertions) [every? unittCase\assertions 'item -> item\passed]
+    #[passed: passed assertions: unittCase\assertions attachments: unittCase\attachments]
+]
+
+results: method.public [][
+    scope: \current
+    unless set? 'unittCase -> \drain scope
+    \model\snapshot \root\tree
+]
+
+finish: method.public [reported][
+    if null? \root -> discard \current
+    \drain \root
+    \life\raise null (\life\leave \root)
+    if reported -> \reportedFailure: true
+    #[tree: \root\tree reportedFailure: \reportedFailure]
+]
+
+validateCases: method [cases :any][
     ensure.that: ".cases expects a dictionary with args and rows blocks." ->
         and? (dictionary? cases) [
             and? (key? cases 'args) (key? cases 'rows)

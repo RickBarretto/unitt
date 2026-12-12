@@ -6,11 +6,16 @@ import.version:0.1.0 "climax"!
 import.version:0.0.3 "progressive"!
 
 import ./{api/settings}!
-import ./{api/execute}!
-import ./{api/result}!
-import ./{api/terminal}!
-import ./{api/json}!
+import ./"api/watch.art"!
+import ./"api/result.art"!
+import ./"unitt.art"!
 
+; Progressive 0.0.3 uses the obsolete pad.left option in its percentage.
+define :unittProgress is :progressbar [
+    percentage: method [][
+        pad ((to.format:".1f" :string ((\current * 100) // \maxValue)) ++ "%") \percentageSize
+    ]
+]
 
 _cliSetting: $[value][
     ; Config-backed switches default to [] so an explicit false overrides configuration.
@@ -29,6 +34,7 @@ _runTests: $[options :dictionary][
             suffix: options\suffix
             binary: options\binary
             jobs: options\jobs
+            limit: options\limit
             reporter: options\reporter
         ]
         sources: @[fileSettings "unitt.toml" fileSettings "config.art" overrides]
@@ -43,8 +49,21 @@ _runTests: $[options :dictionary][
         if options\["no-progress?"] -> overrides\progress: false
         settings: mergeSettings sources
         requestedReporter: settings\reporter
+        loop settings\reporters 'plugin [
+            location: plugin
+            if and? (file? plugin) (not? absolute? plugin) -> location: join.path @[path\current plugin]
+            import location
+        ]
+        ensure.that: join @["Unknown reporter " settings\reporter ". Available: " join.with: ", " unitt\reporters] ->
+            in? settings\reporter unitt\reporters
         setupStage: "discovery"
-        files: findTests settings\path settings\suffix
+        switch null? options\file [
+            ensure.that: "--case requires --file." -> null? options\case
+            files: findTests settings\path settings\suffix
+        ][
+            ensure.that: "Test file does not exist." -> file? options\file
+            files: @[normalize options\file]
+        ]
         ensure.that: "No test found!" -> not? empty? files
         mode: "simple"
         if or? settings\clean options\["failed-only?"] -> mode: "failures"
@@ -58,22 +77,36 @@ _runTests: $[options :dictionary][
         if all? @[settings\progress settings\reporter = "terminal" terminal\tty? terminal\width >= minimumProgressWidth] [
             filledMark: terminal\unicode? ? -> "━" -> "="
             trackMark: terminal\unicode? ? -> "─" -> "-"
-            color?: positive? terminal\colors
+            color?: and? (not? options\["no-color?"]) (positive? terminal\colors)
             filledColor: color? ? -> #cyan -> #white
             trackColor: color? ? -> #gray -> #white
-            progressBar: progressive\new.static.simple.hide.label:"Test files"
-                .onMark:filledMark.offMark:trackMark.onColor:filledColor.offColor:trackColor (size files)!
+            progressBar: to.static.simple.hide.label:"Test files"
+                .onMark:filledMark.offMark:trackMark.onColor:filledColor.offColor:trackColor :unittProgress @[size files]!
+            ; Leave the cursor visible even if Ctrl+C interrupts a long worker.
+            cursor true
             progressBar\increase 0
         ]
-        run: executeAll.onComplete: [
+        progress: #[done: 0 failed: 0 total: size files]
+        selected: options\case ?? ""
+        report: unitt\run.jobs:settings\jobs.limit:settings\limit.binary:settings\binary
+            .case:selected.failFast:settings\failFast.silent:settings\silent.onComplete: [
             unless null? progressBar [
                 if progressBar\active? [
+                    inc 'progress\done
+                    if completion\failed -> inc 'progress\failed
+                    if terminal\width >= 76 [
+                        progressBar\label: join @["Test files " progress\done "/" progress\total
+                            "  " completion\running " running  " progress\failed " failed"]
+                    ]
                     (terminal\width >= minimumProgressWidth)?
                         -> progressBar\increase 1
                         -> do [progressBar\stop]
                 ]
             ]
-        ] files settings\binary settings\jobs settings\failFast
+        ] files
+        setupStage: "reporting"
+        color?: all? @[terminal\tty? positive? terminal\colors not? options\["no-color?"]]
+        output: unitt\render.output:mode.icons:options\icons?.color:color? settings\reporter report
     ]
     unless null? progressBar [
         ; Evaluate the zero-argument method after the bar has been assigned.
@@ -83,58 +116,41 @@ _runTests: $[options :dictionary][
     if error? setupFailure [
         if requestedReporter = "json" [
             reportError: #[stage: setupStage path: null message: setupFailure\message diagnostics: []]
-            print renderJson [] #[cancelled: 0 unstarted: 0] 2 @[reportError]
+            problem: model\document [] #[cancelled: 0 unstarted: 0] false @[reportError]
+            print unitt\render 'json problem
             panic.code:2 setupFailure\message
+        ]
+        if options\watch? [
+            print setupFailure\message
+            return ø
         ]
         panic.unstyled.code:2 setupFailure\message
     ]
-    icons?: options\icons?
-    color?: and? terminal\tty? (positive? terminal\colors)
-    reports: new []
-    runnerErrors: new []
-    runnerFailure?: false
-    testError?: false
-    testFailure?: false
-    loop run\outcomes 'outcome [
-        tree: #[kind: "suite" description: "the file" children: [] errors: []]
-        messages: new []
-        unless null? outcome\result [
-            tree: outcome\result\tree
-            counts: outcome\result\counts
-            testError?: or? testError? (positive? (counts\error + counts\scopeErrors))
-            testFailure?: or? testFailure? (positive? counts\failed)
+    print output
+    if options\watch? -> return ø
+    if positive? report\exitCode [
+        message: "Some tests failed!"
+        if or? (report\exitCode = 2) (positive? report\summary\error + report\summary\scopeErrors) [
+            message: "Test file execution failed!"
         ]
-        unless null? outcome\error [
-            runnerFailure?: true
-            append 'messages outcome\error
-            unless null? outcome\code -> append 'messages join.words @["Process exit code" outcome\code]
-            append 'messages outcome\diagnostics
-            append 'runnerErrors @[#[stage: "file" path: outcome\file
-                message: outcome\error diagnostics: outcome\diagnostics]]
-        ]
-        append 'reports @[#[filename: outcome\file tree: tree errors: messages
-            processError: outcome\error processExitCode: outcome\code
-            diagnostics: outcome\diagnostics]]
+        if requestedReporter <> "terminal" -> panic.code:report\exitCode message
+        panic.unstyled.code:report\exitCode message
     ]
+]
 
-    exitCode: 0
-    if or? testError? (and? testFailure? (not? settings\silent)) -> exitCode: 1
-    if runnerFailure? -> exitCode: 2
-    switch (settings\reporter = "json") [
-        print renderJson reports run exitCode runnerErrors
-        if runnerFailure? -> panic.code:2 "Test file execution failed!"
-        if testError? -> panic "Test file execution failed!"
-        if positive? exitCode -> panic "Some tests failed!"
-    ][
-        print renderTerminal reports mode icons? color?
-        if or? (positive? run\cancelled) (positive? run\unstarted) [
-            print join @[
-                "Stopped early (" run\cancelled " cancelled, " run\unstarted " not started)."
-            ]
-        ]
-        if runnerFailure? -> panic.unstyled.code:2 "Test file execution failed!"
-        if testError? -> panic.unstyled "Test file execution failed!"
-        if positive? exitCode -> panic.unstyled "Some tests failed!"
+_dispatch: $[options][
+    unless options\watch? [
+        _runTests options
+        return ø
+    ]
+    if and? (not? null? options\reporter) (options\reporter <> "terminal") ->
+        panic.unstyled.code:2 "Watch mode requires the terminal reporter."
+    options\reporter: "terminal"
+    baseline: watcher\snapshot options
+    while [true][
+        _runTests options
+        print "Watching for changes (Ctrl+C to stop)"
+        baseline: watcher\changed options baseline
     ]
 ]
 
@@ -156,6 +172,10 @@ define :unittTemplate is :plainTemplate [
 if standalone? ::
     cliOptions: [
         path :string "Test directory"
+        file :string "Run one test file"
+        case :string "Case ID to run with --file"
+        limit :integer "Maximum async cases per file"
+        watch? "Rerun the selection after source changes"
         suffix :string "Test file suffix"
         binary :string "Arturo interpreter path"
         jobs :integer "Maximum concurrent test files"
@@ -167,11 +187,15 @@ if standalone? ::
     ] ++ @[
         to :word "failed-only?" "Show failures and errors only"
         to :word "fail-fast?" [] "Stop scheduling files after the first failure"
+        to :word "no-color?" "Disable ANSI colors"
         to :word "no-progress?" "Hide file progress"
     ]
+    ; Climax only consumes its template for help and error paths.
+    if arg = ["--version"] [print script\version exit]
     climax.template:'unitt [
         default: command "Run Arturo tests" [] .with: cliOptions [
             unless empty? rest -> panic.unstyled.code:2 "Unexpected arguments after --."
-            _runTests opts
+            discard attr 'template
+            _dispatch opts
         ]
     ]

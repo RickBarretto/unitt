@@ -1,0 +1,86 @@
+diff: module ::
+
+offset: method [a b][
+    limit: min @[size a size b]
+    i: 0
+    while [i < limit][
+        if a\[i] <> b\[i] -> break
+        inc 'i
+    ]
+    i
+]
+
+hex: method [n][
+    "0x" ++ to.format:"04X" :string n
+]
+
+bytes: method [left right][
+    expected: split.words left\value
+    actual: split.words right\value
+    at: \offset expected actual
+    start: max @[0 at - 5]
+    lines: @[join @["Byte offset " \hex at "  (" left\length " vs " right\length " bytes)"]]
+    loop @[expected actual] 'items [
+        prefix: (one? size lines)? -> "- " -> "+ "
+        window: take (drop.times: start items) 12
+        append 'lines prefix ++ (\hex start) ++ "  " ++ join.words window
+    ]
+    append 'lines (repeat " " (4 + (size \hex start) + (3 * (at - start)))) ++ "^^"
+    lines
+]
+
+; Compare codepoints. JSON quoting exposes tabs, CR and final newlines.
+text: method [left right][
+    a: split.by: "\n" left
+    b: split.by: "\n" right
+    row: \offset a b
+    before: (row < size a)? -> a\[row] -> ""
+    after: (row < size b)? -> b\[row] -> ""
+    col: \offset (split before) (split after)
+    start: max @[0 col - 24]
+    lines: @[join @["Line " row + 1 ", column " col + 1]]
+    loop @[a b] 'items [
+        prefix: (one? size lines)? -> "- " -> "+ "
+        switch row < size items [
+            i: row
+            while [and? (i < size items) (i < row + 3)][
+                line: items\[i]
+                from: (i = row)? -> start -> 0
+                snippet: take (drop.times: from line) 96
+                shown: write.json.compact snippet null
+                if positive? from -> shown: "…" ++ shown
+                if (size line) > (from + 96) -> shown: shown ++ "…"
+                append 'lines prefix ++ shown
+                inc 'i
+            ]
+        ][
+            append 'lines prefix ++ "<end>"
+        ]
+    ]
+    lines
+]
+
+describe: method.public [details][
+    lines: new []
+    if key? details 'message -> append 'lines take (to :string details\message) 300
+    unless and? (key? details 'expected) (key? details 'actual) -> return lines
+    left: details\expected
+    right: details\actual
+    if and? (key? details 'path) [not? empty? details\path] [
+        append 'lines "At " ++ express details\path
+    ]
+    if and? (dictionary? left) (dictionary? right) [
+        if all? @[key? left 'type key? right 'type key? left 'value key? right 'value] [
+            if left\type = right\type [
+                if left\type = "binary" -> return lines ++ \bytes left right
+                if left\type = "string" -> return lines ++ \text left\value right\value
+            ]
+            return lines ++ @[
+                "- " ++ left\type ++ " " ++ take left\value 180
+                "+ " ++ right\type ++ " " ++ take right\value 180
+            ]
+        ]
+    ]
+    if and? (string? left) (string? right) -> return lines ++ \text left right
+    lines ++ @["- " ++ take (express left) 180 "+ " ++ take (express right) 180]
+]
