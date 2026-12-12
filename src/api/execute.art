@@ -2,6 +2,8 @@ workers: module ::
 
 import ./"result.art"!
 
+workerEntry: absolute "../worker.art"
+
 fileError: method [file :string message :string][
     #[file: file result: null code: null diagnostics: [] error: message]
 ]
@@ -52,15 +54,16 @@ startFile: method [file :string index :integer binary :string selected limit fil
     token: join.with: "-" @[random 100000000 999999999 random 100000000 999999999]
     prefix: "unitt-v1:" ++ token ++ ":"
     process: null
-    flags: @["--unittResult:" ++ token "--unittLimit:" ++ to :string limit]
+    testPath: (absolute? file)? -> file -> join.path @[path\current file]
+    flags: @["--unittResult:" ++ token "--unittLimit:" ++ to :string limit "--unittFile:" ++ encode testPath]
     if or? (not? empty? filters\only) [or? (not? empty? filters\exclude) filters\unskip] [
         append 'flags "--unittSelection:" ++ encode write.json.compact filters null
     ]
     unless empty? selected -> append 'flags "--unittCaseId:" ++ selected
-    arguments: @[file] ++ flags
+    arguments: @[\workerEntry] ++ flags
     launchError: try [
         switch (sys\os = 'windows) [
-            command: {cmd.exe /d /s /c ""} ++ binary ++ {" "} ++ file ++ {" }
+            command: {cmd.exe /d /s /c ""} ++ binary ++ {" "} ++ \workerEntry ++ {" }
             process: execute.async.code command ++ (join.words flags) ++ {"}
         ][
             command: "exec '" ++ (replace binary "'" {'"'"'}) ++ "'"

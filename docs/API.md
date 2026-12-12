@@ -1,10 +1,8 @@
 # Writing tests
 
-Import `unitt` and group related cases with `describe`. Each `it` body records assertions with `expects`. `suite`, `test`, and `assert` are equivalent names.
+The runner loads Unitt for you. Group related cases with `describe`. Each `it` body records assertions with `expects`. `suite`, `test`, and `assert` are equivalent names.
 
 ```arturo
-import {unitt}!
-
 describe "addition" [
     it "adds two numbers" [
         expects.be: 'equal? @[4 2 + 2]
@@ -92,7 +90,7 @@ A worker that is forcibly terminated can leave its directories behind.
 
 ## Standalone scripts
 
-A test file can also run directly with Arturo. Put the report inside `standalone?` so the CLI can import the same file:
+A test file can also run directly with Arturo. Add `import {unitt}!` at the top when running it this way. Put the report inside `standalone?` so the CLI can import the same file:
 
 ```arturo
 if standalone? [

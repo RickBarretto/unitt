@@ -209,7 +209,7 @@ if standalone? ::
         to :word "no-progress?" "Hide file progress"
     ]
     ; Climax only consumes its template for help and error paths.
-    if arg = ["--version"] [print script\version exit]
+    if in? arg [["--version"] ["-v"]] [print script\version exit]
     climax.template:'unitt [
         default: command "Run Arturo tests" [] .with: cliOptions [
             unless empty? rest -> panic.unstyled.code:2 "Unexpected arguments after --."
