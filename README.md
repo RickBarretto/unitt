@@ -36,9 +36,9 @@
 
 <p align="center">
 <img 
-    alt="Unitt showing a test run with passing and skipped cases"
+    alt="Unitt running a test file in an Ubuntu terminal"
     width="720"
-    src="./docs/unitt-v4-terminal.svg"
+    src="./docs/unitt-terminal.png"
 />
 </p>
 
