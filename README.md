@@ -36,16 +36,13 @@
 
 <p align="center">
 <img 
-    alt="Running Unitt from terminal (v3)"
+    alt="Running Unitt from the terminal"
     width="720"
     src="./docs/running unitt - v3.png"
 />
 </p>
 
-## Trying Unitt
-
-This branch targets Arturo 0.11 and compatible nightlies. Use v3 for Arturo
-0.10.0. Until v4 is published, run the CLI from the checkout as shown below.
+## Getting started
 
 **Installation**
 
@@ -73,13 +70,6 @@ unitt
 
 Run `unitt --help` for the available options. Pass option values as separate arguments. For example,
 `unitt --path tests --suffix .test.art` selects a directory and file suffix.
-
-When running Unitt from a source checkout, install its CLI dependencies first.
-
-```sh
-arturo -p install climax 0.1.0
-arturo -p install progressive 0.0.3
-```
 
 ### Running files in parallel
 
@@ -555,7 +545,6 @@ put this under a `if standalone? ::` block.
 - Use `unitt\results` for a fresh dictionary snapshot. The ordered `tree` and `counts` distinguish pending, skipped and errored cases. The compatibility fields `standalone`, `specs` and `summary` count assertions as before.
 - Replace direct references to internal types, result files and rendering helpers with `unitt\run` and `unitt\render`. A normal import exposes the DSL, the namespace, lifecycle event and public errors.
 - Use `--reporter json` for machine output. Individual test failures exit with code 1. Runner errors exit with code 2.
-- For integration testing, run `ARTCISM_CHECKOUT=/path/to/artcism bash tests/package.sh` with the matching v4 adapter checkout. This stages Unitt in a disposable package cache.
 
 ---
 
