@@ -1,6 +1,24 @@
-<h1 align="center">Unitt</h1>
+<h1 align="center"><i><b>describe</b> "Unitt" <b>[</b>…<b>]</b></i></h1>
 
-<p align="center"><i>Unit testing for Arturo.</i></p>
+<p align="center">
+    <i>Get what you <b>expects</b>.</i>
+    <br><br><br>
+    <img src="./docs/arturo-light-mode.png#gh-light-mode-only" alt="Arturo logo" width="20" />
+    <img src="./docs/arturo-dark-mode.png#gh-dark-mode-only" alt="Arturo logo" width="20" />
+    <br>
+    <b>~ CODE IS ART ~</b>
+    <br><br>
+</p>
+
+<p align="center">
+    <a href="https://arturo-lang.io/"><img src="https://img.shields.io/badge/language-Arturo-000000?style=flat&amp;colorA=000000&amp;colorB=000000" alt="Language: Arturo" /></a>
+    &nbsp;
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/RickBarretto/unitt?style=flat&amp;colorA=000000&amp;colorB=000000" alt="MIT License" /></a>
+    &nbsp;
+    <a href="https://github.com/RickBarretto/unitt/actions"><img src="https://img.shields.io/github/actions/workflow/status/RickBarretto/unitt/test.yml?style=flat&amp;colorA=000000&amp;colorB=000000" alt="CI status" /></a>
+</p>
+
+Write unit tests with Arturo blocks. Unitt runs test files in parallel and gives you a diff and a rerun command when a case fails.
 
 ```arturo
 import {unitt}!
@@ -14,40 +32,29 @@ describe "Article slugs" [
 ]
 ```
 
-<p align="center">
-    <img src="./docs/arturo-light-mode.png#gh-light-mode-only" width="20" alt="Arturo logo" />
-    <img src="./docs/arturo-dark-mode.png#gh-dark-mode-only" width="20" alt="Arturo logo" />
-    <br />
-    <a href="https://arturo-lang.io/"><img src="https://img.shields.io/badge/Arturo-0.11-6A156B?style=flat&amp;labelColor=000000" alt="Arturo 0.11" /></a>
-    &nbsp;
-    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-000000?style=flat" alt="MIT License" /></a>
-</p>
+> [!IMPORTANT]
+> Requires **Arturo 0.11**. By default, Unitt discovers files ending in `.spec.art` under `specs`.
 
-[Quick start](#quick-start) · [Run tests](#run-tests) · [Write tests](#write-tests) ·
-[Use from Arturo](#use-from-arturo) · [Documentation](#documentation)
-
-**See what failed.** Unitt pinpoints changes in text, binary data, and nested values, then prints a command to rerun the failing case.
-
-**Run files in parallel.** Use `.async` for cases that can overlap while waiting on I/O, and `--watch` to rerun your selection as you edit.
-
-**Get results in Arturo or JSON.** Feed results into your own scripts or CI. Plugins can add assertions and reporters.
-
-## Quick start
-
-Install Unitt with Arturo 0.11. Save the example above as `specs/slug.spec.art`, then run `unitt` from your project root.
-
-```sh
-arturo -p install unitt
-unitt
-```
-
-Unitt discovers files ending in `.spec.art` under `specs` by default. `describe` groups related cases, `it` names a case, and `expects` records an assertion. For equality checks, put the expected value first so the report shows a diff in the right direction.
+[At a glance](#at-a-glance) · [Installation](#installation) · [Quick start](#quick-start) · [Run tests](#run-tests) ·
+[Write tests](#write-tests) · [Use from Arturo](#use-from-arturo) · [Documentation](#documentation)
 
 ## At a glance
 
 <p align="center">
     <img src="./docs/unitt-terminal.png" width="720" alt="Unitt reporting passing, skipped, and failing cases in a terminal, with a command to rerun the failure." />
 </p>
+
+The terminal report shows each case and gives you a command to rerun a failure.
+
+## Installation
+
+```sh
+arturo -p install unitt
+```
+
+## Quick start
+
+Save the opening example as `specs/slug.spec.art` and run `unitt` from your project root. `describe` groups cases, `it` names a case, and `expects` records an assertion. For equality checks, put the expected value first so the diff shows the expected value before the actual one.
 
 Change the separator in `slug` to `_` and run the example again. The report points to the first difference and includes the command for that case.
 
