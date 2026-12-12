@@ -61,12 +61,15 @@ unitt: module [
         ;;     failFast: :logical « stop after the first failing file
         ;;     silent: :logical « ignore failed assertions for exit status
         ;;     case: :string « select one case ID in one file
+        ;;     only: :block « select cases with any of these tags or categories
+        ;;     exclude: :block « omit cases with any of these tags or categories
+        ;;     unskip: :logical « run selected skipped cases
         ;;     onComplete: :block « observe each completed file
         ;; ]
         ;; returns: :dictionary
         ;; example: { report: unitt\run.jobs: 1 "tests/math.art" }
         options: attrs
-        defaults: #[jobs: 4 limit: 8 binary: sys\binary failFast: false silent: false case: "" onComplete: []]
+        defaults: #[jobs: 4 limit: 8 binary: sys\binary failFast: false silent: false case: "" only: [] exclude: [] unskip: false onComplete: []]
         loop options [key value] -> set defaults key value
         \workers\run ((string? files)? -> @[files] -> files) defaults
     ]
@@ -193,6 +196,8 @@ export module [
         ;;     skip: :logical « skip the body and fixtures
         ;;     async: :logical « overlap independent cases and await a returned task
         ;;     cases: :dictionary « argument names and rows of values
+        ;;     category: :string :literal :block « case categories
+        ;;     tags: :string :literal :block « case tags
         ;; ]
         ;; returns: :nothing
         ;; example: { it.async "waits" [pause 1 expects -> true] }
