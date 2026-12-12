@@ -1,216 +1,248 @@
-;; author: « RickBarretto
-;; year: 2024-2026
-;; licence: « MIT
-;; version: 3.0.3
+;; name: unitt
+;; description: « Testing for Arturo
 ;; repository: « https://github.com/RickBarretto/unitt
-;; installation: « arturo -p install unitt
-;;
-;; warning: {
-;;    Never import this as lean, or this will break the whole code.
-;;    At least, for now. This may change in future updates.
-;; }
-;;
-;; Public API: `describe`, `it`, `expects`; `suite`, `test`, and `assert`
-;; are compatibility aliases. Keep RSpec names first in docs and examples.
-;; export: ['unitt 'describe 'it 'expects 'suite 'test 'assert 'lifetime 'scratch]
 
-import ./{api/result}!
-import ./{api/test}!
-import ./{api/lifecycle}!
-import ./{api/run}!
-import ./{api/terminal}!
+import ./"api/events.art"!
 
-unittRun: to :UnittRun []!
+unitt: module [
+    import ./"api/run.art"!
+    import ./"api/execute.art"!
+    import ./"api/result.art"!
+    import ./"api/terminal.art"!
 
-finishFile: $[][
-    failure: try [unittRun\drain unittRun\root]
-    _unittRaise failure (_unittLeave unittRun\root)
-]
-
-define :Unitt [
-    results: method [][
-        ; A case can inspect finished results without waiting on itself.
-        unless set? 'unittCase -> unittRun\drain (currentFrame unittRun)
-        values: unittRun\payload
-        snapshot: to :FileResult ["" values\standalone values\specs]!
-        snapshot\tree: new values\tree
-        snapshot\counts: treeSummary snapshot\tree
-        snapshot\failed?: positive? (snapshot\counts\failed + snapshot\counts\error + snapshot\counts\scopeErrors)
-        snapshot
+    formats: #[]
+    registerReporter: method.public [name :literal :string formatter :function][
+        ;; description: « add a renderer accepting a report dictionary and display options
+        ;; returns: :nothing
+        ;; example: { unitt\registerReporter 'count $[report options][to :string report\summary\tests] }
+        \formats\[name]: var 'formatter
     ]
 
-    report: method [what :literal][
+    reporters: method.public [][
+        ;; description: « list registered reporter names
+        ;; returns: :block
+        ;; example: { print unitt\reporters }
+        keys \formats
+    ]
+
+    render: method.public [name :literal :string report :dictionary][
+        ;; description: « return formatted output without printing or exiting
+        ;; options: [
+        ;;     output: :string « simple, failures or full
+        ;;     icons: :logical « show icons
+        ;;     color: :logical « use ANSI colors
+        ;; ]
+        ;; returns: :string
+        ;; example: { print unitt\render 'json unitt\results }
+        mode: (attr 'output) ?? "simple"
+        icons?: (attr 'icons) ?? false
+        color?: (attr 'color) ?? false
+        unless key? \formats name [
+            throw.as: unittExtensionError join @["Unknown reporter " name ". Available: " join.with: ", " keys \formats]
+        ]
+        document: report
+        if key? report 'tree [
+            file: #[path: report\filename tree: report\tree summary: report\counts
+                processExitCode: null error: null diagnostics: []]
+            document: \model\document @[file] #[cancelled: 0 unstarted: 0] false []
+        ]
+        options: #[output: mode icons: icons? color: color?]
+        output: call \formats\[name] @[document options]
+        unless string? output -> throw.as: unittExtensionError "A reporter must return a string."
+        output
+    ]
+
+    run: method.public [files :block :string][
+        ;; description: « execute Arturo test files in workers and return a Unitt v1 report
+        ;; options: [
+        ;;     jobs: :integer « concurrent files, default 4
+        ;;     limit: :integer « concurrent async cases per file, default 8
+        ;;     binary: :string « Arturo executable
+        ;;     failFast: :logical « stop after the first failing file
+        ;;     silent: :logical « ignore failed assertions for exit status
+        ;;     case: :string « select one case ID in one file
+        ;;     onComplete: :block « observe each completed file
+        ;; ]
+        ;; returns: :dictionary
+        ;; example: { report: unitt\run.jobs: 1 "tests/math.art" }
         options: attrs
-        keep?: and? (key? options 'keep) [true = options\keep]
-        icons?: and? (key? options 'icons) [true = options\icons]
+        defaults: #[jobs: 4 limit: 8 binary: sys\binary failFast: false silent: false case: "" onComplete: []]
+        loop options [key value] -> set defaults key value
+        \workers\run ((string? files)? -> @[files] -> files) defaults
+    ]
+
+    report: method.public [what :literal][
+        ;; description: « print a standalone report and exit with its result
+        ;; options: [
+        ;;     keep: :logical « continue execution without closing file fixtures
+        ;;     icons: :logical « show icons
+        ;; ]
+        ;; returns: :nothing
+        ;; example: { unitt\report.keep 'full }
+        keep?: (attr 'keep) ?? false
+        icons?: (attr 'icons) ?? false
         mode: to :string what
         if mode = "minimal" -> mode: "failures"
-        unless keep? -> finishFile
-        result: this\results
+        unless keep? -> discard \engine\finish false
+        result: \engine\results
         color?: and? terminal\tty? (positive? terminal\colors)
-        print renderTerminal @[#[filename: "" tree: result\tree errors: []]] mode icons? color?
-
+        print \render.output:mode.icons:icons?.color:color? 'terminal result
         unless keep? [
             if result\failed? [
-                unittRun\reportedFailure: true
+                discard \engine\finish true
                 panic.unstyled "Some tests failed!"
             ]
             exit
         ]
     ]
+
+    init: method [][
+        terminalView: \terminalView
+        \registerReporter 'json $[report options][write.json.compact report null]
+        \registerReporter 'terminal function.import:[terminalView] [report options][
+            terminalView\render report options
+        ]
+    ]
+
+    ; Namespaced equivalents used by third-party vocabularies.
+    describe: method.public [_name _body][
+        ;; description: « group declarations under a suite
+        ;; returns: :nothing
+        ;; example: { unitt\describe "math" [it "works" [expects -> true]] }
+        \engine\describe _name _body
+    ]
+    declare: method.public [_name _body _options][
+        ;; description: « declare a case using the options dictionary for it
+        ;; returns: :nothing
+        ;; example: { unitt\declare "works" [expects -> true] #[] }
+        \engine\declare _name _body _options
+    ]
+    expect: method.public [_expression _options][
+        ;; description: « assert an expression with predicate options
+        ;; returns: :nothing
+        ;; example: { unitt\expect [1 1] #[be: 'equal?] }
+        \engine\expect _expression _options
+    ]
+    lifetime: method.public.inline [_body _opts][
+        ;; description: « declare a fixture with lifetime options
+        ;; returns: :nothing
+        ;; example: { unitt\lifetime [x: 1 resume unset 'x] #[] }
+        \engine\lifetime _body _opts
+    ]
+    scratch: method.public [_body _binding][
+        ;; description: « evaluate a block with a named temporary directory
+        ;; returns: :nothing
+        ;; example: { unitt\scratch [print dir] 'dir }
+        \engine\scratch _body _binding
+    ]
+
+    results: method.public [][
+        ;; description: « snapshot the current file and its completed cases
+        ;; returns: :dictionary
+        ;; example: { result: unitt\results print result\counts }
+        \engine\results
+    ]
+
+    record: method.public [description :string passed :logical][
+        ;; description: « add a plugin assertion to the active case
+        ;; options: [
+        ;;     details: :dictionary « JSON-safe diagnostic fields
+        ;; ]
+        ;; returns: :nothing
+        ;; example: { unitt\record "has a title" true }
+        details: (attr 'details) ?? #[]
+        \engine\record description passed details
+    ]
+
+    attach: method.public [key :string :literal value :any][
+        ;; description: « store a JSON-safe value on the active case
+        ;; returns: :nothing
+        ;; options: [
+        ;;     append: :logical « concatenate text with an earlier attachment
+        ;; ]
+        ;; example: { unitt\attach 'seed 42 }
+        \engine\attach key value ((attr 'append) ?? false)
+    ]
+
+    trial: method.public [_action :block][
+        ;; description: « isolate exploratory assertions and attachments in the current fixture
+        ;; returns: :dictionary
+        ;; example: { attempt: unitt\trial [expects -> n > 0] }
+        \engine\trial _action
+    ]
+
+    finish: method.public [][
+        ;; description: « finalize pending tasks and release file fixtures
+        ;; returns: :dictionary
+        ;; example: { final: unitt\finish }
+        \engine\finish false
+    ]
 ]!
 
-unittModule: [
-    scratch: method.public [action :block][
-        binding: (attr 'with) ?? 'dir
-        ensure.that: "scratch.with expects a literal binding." -> literal? binding
-        owner: lifetimeFrame "scratch"
-        fixture: #[setup: [] cleanup: [] binding: binding]
-        err: try [
-            _unittEnter fixture owner
-            _unittEvaluate action
-        ]
-        _unittRaise err (_unittLeave owner)
+export module [
+    describe: method.public [_description :string _actions :block][
+        ;; description: « group related tests in a suite
+        ;; returns: :nothing
+        ;; example: { describe "math" [it "adds" [expects -> 2 = 1 + 1]] }
+        unitt\describe _description _actions
     ]
 
-    describe: method.public [description :string actions :block][
-        parent: currentFrame unittRun
-        unittRun\drain parent
-        unittSuiteFrame: executionFrame description parent
-        parent\tree\children: parent\tree\children ++ @[unittSuiteFrame\tree]
-        _unittEmit "suiteStarted" #[description: description]
-
-        failure: try [do actions]
-        taskFailure: try [unittRun\drain unittSuiteFrame]
-        cleanupErrors: _unittLeave unittSuiteFrame
-
-        caseFailure?: some? unittSuiteFrame\tree\children 'node -> and? (node\kind = "case") [in? node\status ["failed" "error"]]
-        scopeFailure?: or? (error? failure) (error? taskFailure)
-        _unittEmit "suiteFinished" #[description: unittSuiteFrame\name
-            failed: or? caseFailure? (or? scopeFailure? (not? empty? cleanupErrors))
-            cleanupErrors: size cleanupErrors]
-        if error? taskFailure [
-            switch (null? failure) [
-                failure: taskFailure
-            ][
-                message: join.lines @[failure\message taskFailure\message]
-                failure: try [throw.as: failure\kind message]
-            ]
-        ]
-        problems: map cleanupErrors 'problem -> problem\message
-        if error? failure -> problems: prepend problems @[failure\message]
-        unittSuiteFrame\tree\errors: problems
-        _unittRaise failure cleanupErrors
-        unittRun\completeSuite unittSuiteFrame
+    it: method.public [_expectation :string _action :block][
+        ;; description: « run one case or one case per input row
+        ;; options: [
+        ;;     skip: :logical « skip the body and fixtures
+        ;;     async: :logical « overlap independent cases and await a returned task
+        ;;     cases: :dictionary « argument names and rows of values
+        ;; ]
+        ;; returns: :nothing
+        ;; example: { it.async "waits" [pause 1 expects -> true] }
+        unitt\declare _expectation _action attrs
     ]
 
-    it: method.public [expectation :string action :block][
-        options: attrs
-        frame: currentFrame unittRun
-        switch (key? options 'cases) [
-            cases: options\cases
-            validateCases cases
-            loop cases\rows 'row [
-                name: expectation ++ " " ++ express row
-                scheduleCase unittRun frame name action options cases\args row
-            ]
-        ][
-            scheduleCase unittRun frame expectation action options [] []
-        ]
+    expects: method.public [_expression :block][
+        ;; description: « record whether the expression evaluates to true
+        ;; options: [
+        ;;     be: :literal « predicate applied to the arguments
+        ;;     to: :literal :logical « predicate or modifier before .be
+        ;;     with: :literal « compatibility spelling for .be
+        ;; ]
+        ;; returns: :nothing
+        ;; example: { expects.be: 'equal? @[3 add 1 2] }
+        unitt\expect _expression attrs
     ]
 
-    expects: method.public [expression :block][
-        unless set? 'unittCase [
-            panic "expects should be used inside a test block"
-        ]
-        unittCase\expects expression
+    lifetime: method.public.inline [_declaration :block][
+        ;; description: « pair setup and cleanup around resume
+        ;; options: [
+        ;;     each: :logical « allocate per case
+        ;;     scratch: :logical « allocate a temporary directory as dir
+        ;; ]
+        ;; returns: :nothing
+        ;; example: { lifetime.each [value: 1 resume unset 'value] }
+        unitt\lifetime _declaration attrs
+    ]
+
+    scratch: method.public [_action :block][
+        ;; description: « run a block with a temporary directory
+        ;; options: [
+        ;;     with: :literal « name for the path, default dir
+        ;; ]
+        ;; returns: :nothing
+        ;; example: { scratch [print dir] }
+        _binding: (attr 'with) ?? 'dir
+        unitt\scratch _action _binding
     ]
 ]!
-
-export module unittModule!
-
-lifetime: function.inline [unittDeclaration :block][
-    if set? 'unittCase -> throw "Declare lifetime at file or suite scope."
-    unittOptions: attrs
-    unittPerCase?: (key? unittOptions 'each)? -> (unittOptions\each ?? false) -> false
-    unittBinding: (and? (key? unittOptions 'scratch) [unittOptions\scratch])? -> 'dir -> null
-    unittOwner: currentFrame unittRun
-    unittFixture: _unittParseLifetime unittDeclaration unittBinding unittOwner\name
-
-    unless and? (null? unittBinding) (empty? unittFixture\setup) [
-        switch unittPerCase? [
-            unittOwner\each: unittOwner\each ++ @[unittFixture]
-        ][
-            _unittEnter unittFixture unittOwner
-        ]
-    ]
-]
 
 suite: var 'describe
 test: var 'it
 assert: var 'expects
 
-unitt: to :Unitt []!
-
 on BeforeExit [
-    finalError: try [finishFile]
+    finalError: try [finalPayload: unitt\finish]
     if error? finalError -> panic.unstyled finalError\message
-
     if key? args 'unittResult [
         token: to :string args\unittResult
-        payload: write.json.compact unittRun\payload null
-        print "\n" ++ "unitt-v1:" ++ token ++ ":" ++ payload
+        print "\n" ++ "unitt-v1:" ++ token ++ ":" ++ write.json.compact finalPayload null
     ]
 ]
-
-if standalone? ::
-
-    it "Simple failing test" [
-        expects -> false
-    ]
-
-    describe "simple append" [
-        it "keeps the order" [
-            expects [equal? [a b c d]     [a] ++ [b c d]]
-            expects.be: 'equal?     @[[a b c d]     [a] ++ [b c d]]
-            expects.be: 'equal?     @[["b" "c" "d" "a"]     ["b" "c" "d"] ++ ["a"]]
-            expects.be: 'notEqual?  @[["a" "b" "c" "d"]     ["b" "c" "d"] ++ ["a"]]
-        ]
-
-        it.skip "has ++ as alias (todo)" [
-            expects.be: 'equal? @[append [] [] [] ++ [] ]
-            expects.be: 'equal? @[append ["a" "b" "c"] ["a" "b"] ["a" "b" "c"] ++ ["a" "b"] ]
-        ]
-    ]
-
-    describe "simple append 2" [
-        it "keeps the order" [
-            expects [equal? [a b c d]     [a] ++ [b c d]]
-            expects.be: 'equal?     @[[a b c d]     [a] ++ [b c d]]
-            expects.be: 'equal?     @[["b" "c" "d" "a"]     ["b" "c" "d"] ++ ["a"]]
-            expects.be: 'notEqual?  @[["a" "b" "c" "d"]     ["b" "c" "d"] ++ ["a"]]
-        ]
-
-        it.skip "has ++ as alias (todo) 2" [
-            expects.be: 'equal? @[append [] [] [] ++ [] ]
-            expects.be: 'equal? @[append ["a" "b" "c"] ["a" "b"] ["a" "b" "c"] ++ ["a" "b"] ]
-        ]
-    ]
-
-    it "Simple passing test" [
-        expects -> true
-    ]
-
-    unitt\results >>.json "results.json"
-    results: read.json "results.json"
-    ensure -> empty? results\filename
-    ensure -> key? results 'standalone
-    ensure -> key? results 'specs
-    ensure -> key? results 'summary
-    ensure -> key? results 'failed?
-
-    delete "results.json"
-
-    unitt\report.keep 'full
-    print "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~"
-    unitt\report.keep 'minimal

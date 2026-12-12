@@ -1,4 +1,8 @@
-terminalStatus: $[status :string icons? :logical color? :logical][
+terminalView: module ::
+
+import ./"diff.art"!
+
+status: method [status :string icons? :logical color? :logical][
     styles: #[
         passed: ["PASS" "✅" "32"]
         failed: ["FAIL" "❌" "31"]
@@ -13,33 +17,49 @@ terminalStatus: $[status :string icons? :logical color? :logical][
     label
 ]
 
-terminalRows: $[tree :dictionary mode :string icons? :logical color? :logical depth :integer][
+rows: method [file tree :dictionary mode :string icons? :logical color? :logical depth :integer][
     lines: new []
     margin: repeat "  " depth
     loop tree\children 'node [
         unless null? node [
             switch (node\kind = "case") [
                 if or? (mode <> "failures") (in? node\status ["failed" "error"]) [
-                    tag: terminalStatus node\status icons? color?
+                    tag: \status node\status icons? color?
                     append 'lines margin ++ tag ++ node\description
                     loop node\assertions 'assertion [
-                        passed?: last assertion
+                        passed?: assertion\passed
                         if or? (mode = "full") (not? passed?) [
                             label: ""
                             if mode = "full" [
                                 status: (passed?)? -> "passed" -> "failed"
-                                label: terminalStatus status icons? color?
+                                label: \status status icons? color?
                             ]
-                            append 'lines margin ++ "  " ++ label ++ first assertion
+                            expression: assertion\expression
+                            if or? ((size expression) > 120) (contains? expression "\n") [
+                                expression: (take (first split.lines expression) 110) ++ "…"
+                            ]
+                            append 'lines margin ++ "  " ++ label ++ expression
+                            if and? (not? passed?) (key? assertion 'details) [
+                                loop \diff\describe assertion\details 'line [
+                                    if color? [
+                                        if prefix? line "- " -> line: "\e[31m" ++ line ++ "\e[0m"
+                                        if prefix? line "+ " -> line: "\e[32m" ++ line ++ "\e[0m"
+                                    ]
+                                    append 'lines margin ++ "    " ++ line
+                                ]
+                            ]
                         ]
                     ]
                     if and? (mode = "full") (node\status = "pending") [
                         append 'lines margin ++ "  No assertions ran"
                     ]
                     loop node\errors 'message -> append 'lines margin ++ "  " ++ message
+                    if and? (not? empty? file) (in? node\status ["failed" "error"]) [
+                        append 'lines margin ++ "  " ++ (\rerun file) ++ " --case " ++ node\id
+                    ]
                 ]
             ][
-                children: terminalRows node mode icons? color? (depth + 1)
+                children: \rows file node mode icons? color? (depth + 1)
                 if or? (mode <> "failures") (not? empty? children) [
                     append 'lines margin ++ node\description
                     append 'lines children
@@ -48,26 +68,35 @@ terminalRows: $[tree :dictionary mode :string icons? :logical color? :logical de
         ]
     ]
     loop tree\errors 'message [
-        tag: terminalStatus "error" icons? color?
+        tag: \status "error" icons? color?
         append 'lines margin ++ tag ++ message
     ]
     lines
 ]
 
-renderTerminal: $[files :block mode :string icons? :logical color? :logical][
+
+rerun: method [file][
+    if sys\os = 'windows -> return {unitt --file "} ++ file ++ {"}
+    "unitt --file '" ++ (replace file "'" {'"'"'}) ++ "'"
+]
+
+render: method.public [report options][
+    mode: options\output
+    icons?: options\icons
+    color?: options\color
     ensure.that: "Output must be simple, full, or failures." -> in? mode ["simple" "full" "failures"]
     lines: new []
-    counts: treeSummary #[children: [] errors: []]
-    loop files 'file [
-        summarizeTree file\tree counts
-        counts\scopeErrors: counts\scopeErrors + size file\errors
-        rows: terminalRows file\tree mode icons? color? 1
-        loop file\errors 'message [
-            tag: terminalStatus "error" icons? color?
-            append 'rows "  " ++ tag ++ message
+    counts: report\summary
+    loop report\files 'file [
+        rows: \rows file\path file\tree mode icons? color? 1
+        unless null? file\error [
+            append 'rows "  " ++ (\status "error" icons? color?) ++ file\error
+            unless null? file\processExitCode -> append 'rows join.words @["Process exit code" file\processExitCode]
+            append 'rows file\diagnostics
+            append 'rows "  " ++ \rerun file\path
         ]
         unless empty? rows [
-            unless empty? file\filename -> append 'lines file\filename
+            unless empty? file\path -> append 'lines file\path
             append 'lines rows
         ]
     ]
@@ -80,7 +109,10 @@ renderTerminal: $[files :block mode :string icons? :logical color? :logical][
     append 'lines join @[
         assertions " assertions  " counts\assertionsPassed " passed · " counts\assertionsFailed " failed"
     ]
-    if positive? counts\scopeErrors ->
-        append 'lines join.words @[counts\scopeErrors "suite or file errors"]
+    problems: counts\scopeErrors + counts\fileErrors
+    if positive? problems -> append 'lines join.words @[problems "suite or file errors"]
+    if positive? report\cancelled + report\unstarted [
+        append 'lines join @["Stopped early (" report\cancelled " cancelled, " report\unstarted " not started)."]
+    ]
     join.lines lines
 ]
