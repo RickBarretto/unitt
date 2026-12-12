@@ -44,6 +44,9 @@
 
 ## Trying Unitt
 
+This branch targets Arturo 0.11 and compatible nightlies. Use v3 for Arturo
+0.10.0. Until v4 is published, run the CLI from the checkout as shown below.
+
 **Installation**
 
 ```
@@ -93,6 +96,31 @@ Progress appears by default in interactive terminal runs and clears before the
 report. To hide it, run `unitt --no-progress` or set `progress: false` in
 `config.art`.
 
+### Reproduce a failure
+
+The failure report includes a command you can paste into the terminal.
+Run a whole file, add its case ID to isolate one example, or watch that selection.
+
+```sh
+unitt --file specs/example.spec.art
+unitt --file specs/example.spec.art --case u701487c49789
+unitt --file specs/example.spec.art --watch
+```
+
+IDs distinguish duplicate descriptions and individual table rows. They are
+scoped to a file and can change when declarations change. An unknown ID
+returns exit code 2. The file and suite declarations still execute during
+selection. Unselected cases skip their bodies and per-case fixtures.
+
+`--watch` runs the terminal reporter, then polls Arturo sources and tests
+for changes. It keeps the selection in memory, combines rapid edits, and
+runs again after changes settle. Press Ctrl+C to stop.
+
+For equality comparisons, put the expected value first. Unitt shows the
+first differing line and column of text, hexadecimal byte offsets for
+binary data, and a path for nested blocks and dictionaries. The terminal
+shows bounded excerpts. JSON includes the operands of a failed comparison.
+
 ### JSON reports
 
 Use `unitt --reporter json` to write one compact JSON report to standard output.
@@ -124,6 +152,11 @@ as Arturo cooperative tasks, so I/O-bound cases can overlap within one file;
 CPU-bound cases still run serially. Each case keeps its own assertion record
 and per-case fixture lifecycle. Results stay in declaration order. A regular
 case, suite end, or report waits for earlier async cases to finish.
+
+At most eight async cases run concurrently per file by default. Use
+`--limit 2` or `limit: 2` in configuration to change that bound. Only
+`.async` cases await a task returned by the body. Setup and cleanup always
+await returned tasks. Use an explicit `wait` in a synchronous case when needed.
 
 ```arturo
 describe "two requests" [
@@ -287,7 +320,8 @@ The event names are `suiteStarted`, `suiteFinished`, `caseStarted`,
 `caseFinished`, and `assertionFinished`. Payloads include descriptions,
 skip/failure state, assertion counts, and the rendered assertion expression
 where applicable. These notifications complement the result objects; they do
-not replace them.
+not replace them. Each payload carries an `id`. Assertion and case events
+also include `suiteId` for correlation within a file.
 
 | Event | Payload fields |
 | --- | --- |
@@ -297,27 +331,61 @@ not replace them.
 | `caseFinished` | `description`, `skipped`, `failed`, `assertions` |
 | `assertionFinished` | `description`, `expression`, `passed` |
 
-### Small plugins
+### Plugins and programmatic use
 
-Plugins can be ordinary Arturo files imported before the test declarations.
-The progress reporter below adds its own output from lifecycle events. Run the
-standalone example with `arturo example/plugin-demo.art` to see it alongside
-Unitt's regular report.
+Import Unitt before registering extensions. Each worker has its own context.
+The parent receives a single ordered report per file in memory. Explicit
+scratch directories, snapshots and plugin outputs are independent of that
+transport.
 
 ```arturo
-import ./{../src/unitt}!
-import ./{plugins/progress}!
+import 'unitt!
+
+unitt\registerReporter 'count $[report options][
+    join @[report\summary\tests " cases"]
+]
+
+report: unitt\run.jobs:2 ["specs/one.art" "specs/two.art"]
+print unitt\render 'count report
 ```
 
-The `example/plugins/bdd.art` file shows a small BDD vocabulary: `scenario`
-delegates to `it`, while `given` and `act` run setup/action blocks and `then`
-records an assertion through `expects`. BDD syntax is an adapter over the
-existing test API; it doesn't need to reimplement result collection or
-fixture handling.
+`unitt\run` accepts one path or a block of paths and returns a dictionary
+with the same fields as JSON v1. It takes `.binary`, `.jobs`, `.limit`,
+`.case`, `.silent`, `.failFast` and `.onComplete`. It runs the specified
+files directly. Discovery and project configuration belong to the CLI.
+Check `report\exitCode` for the outcome. Invalid invocation raises
+`unittExecutionError`.
 
-The current event interface is observational. A plugin can add progress or
-custom output, but it cannot yet replace Unitt's built-in final report or
-change the test result.
+Renderers receive the document and a dictionary with `output`, `icons`
+and `color`. They return a string. To use a custom renderer from the CLI,
+put its registration in a separate file and load it in the parent via
+`config.art`.
+
+```arturo
+reporters: ["./reporters/count.art"]
+reporter: "count"
+```
+
+`unitt\reporters` lists available names. Unknown names raise
+`unittExtensionError`. The terminal and JSON renderers register through
+the same API. Keep extension dependencies in the plugin's own package.
+
+| Inside a case | Effect |
+|---|---|
+| `unitt\record "has a title" true` | Record one assertion. Supply JSON-safe `.details:` with a message or expected and actual strings for a diff. |
+| `unitt\attach 'seed 42` | Store a JSON-safe value on the case. Use `.append` to concatenate text. |
+| `attempt: unitt\trial [expects -> n > 0]` | Collect isolated assertions and attachments. Read `attempt\passed` and record the final outcome yourself. |
+
+Trials share the current fixture. They isolate reporting, so exploratory
+failures do not change totals or emit assertion events. A thrown error
+propagates. Operations requiring a case raise `unittDeclarationError`
+outside one. Each case exposes `id`, `suiteId`, `code`, `attachments`,
+`status`, `assertions` and `errors` in the result tree.
+
+See [the extension contracts](tests/extensions.art) for a named BDD step,
+an inline snapshot and a reproducible shrinking example. These examples
+exercise the API for independently distributed plugins. Run
+`arturo example/plugin-demo.art` for an offline event listener and DSL demo.
 
 ## Documentation
 
@@ -371,28 +439,17 @@ put this under a `if standalone? ::` block.
     - options:
         - `.keep`: Keep running the current script. 
             Otherwise, this will exit the current script with the proper exit code.
-- `unitt\results: $[] :FileResult`:
+- `unitt\results: $[] :dictionary`:
     Returns the current state of the test-file. This may be used for debugging purposes or custom handling.
 
-## Breaking Changes
+## Migrating to v4
 
-There are some breaking changes from the latest major version, so make sure you've some time to change it before update.
-
-1. Script Runner: now, you don't need to setup a script runner anymore. Just delete it. Arturo's package manager has included the feature of script entries for packages, so you can run it such as a common CLI application out-of the box, such like pipx and npx.
-2. `test.prop`/`it.prop`: I've added this for property-based tests, but honestly this does absolutely nothing. This attribute just replaces `-` by a `~`. Your test description should be semantic enough to know if this is use-case based or property based. This also reduces a lot the complexity of the library, making it less error-prone.
-3. `assert.static`/`expected.static`: This was added when I had no idea how well my evaluator would be. Now, I think this is mature enough to just don't use it at all. Static assertions are not that useful when debugging tests, either. If you need something similar, transform your expression into a `:string`.
-4. `fatal`: This was very useful since then, but the way our architecture works now, I think this is kind-of useless. In summary: If some test has an uncaught exception, this stops unitt and shows you the error. For failing tests, you can use the `--clean` flag to show only failing specs.
-
-
-> [!WARNING]
-> Never import this lib as `.lean`, or this will break the current code. This happens due to the nature of Arturo (being concatenative),  and the way we importings are working right now. This may change in future.
+- Keep `describe`, `it`, `expects`, `suite`, `test`, `assert` and existing fixture declarations.
+- Use `unitt\results` for a fresh dictionary snapshot. The ordered `tree` and `counts` distinguish pending, skipped and errored cases. The compatibility fields `standalone`, `specs` and `summary` count assertions as before.
+- Replace direct references to internal types, result files and rendering helpers with `unitt\run` and `unitt\render`. A normal import exposes the DSL, the namespace, lifecycle event and public errors.
+- Use `--reporter json` for machine output. Individual test failures exit with code 1. Runner errors exit with code 2.
+- For integration testing, run `ARTCISM_CHECKOUT=/path/to/artcism bash tests/package.sh` with the matching v4 adapter checkout. This stages Unitt in a disposable package cache.
 
 ---
 
 > Background photo on ["At a Glance"](#at-a-glance) by [Luca Bravo](https://unsplash.com/@lucabravo?utm_content=creditCopyText&utm_medium=referral&utm_source=unsplash) on [Unsplash](https://unsplash.com/photos/boat-docked-near-house-VowIFDxogG4?utm_content=creditCopyText&utm_medium=referral&utm_source=unsplash)
-
-
-
-
-
-

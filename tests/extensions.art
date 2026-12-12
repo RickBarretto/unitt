@@ -1,0 +1,65 @@
+import ./"../src/unitt.art"!
+
+loop ['unittRun 'currentFrame 'scheduleCase 'runCase 'renderTerminal 'engine 'model] 'helper [
+    ensure -> not? set? helper
+]
+
+; Each example uses only public operations. A real plugin can choose its
+; own vocabulary, storage, input generator and shrinking strategy.
+describe "extensions" [
+    it.async "named step" [
+        pause 5
+        unitt\attach 'step "Given an empty cart"
+        unitt\record.details: #[message: "Given an empty cart"] "step failed" false
+    ]
+
+    it.async "inline snapshot" [
+        unitt\attach 'step "snapshot"
+        expected: "name\ncafé"
+        actual: "name\ncafe"
+        unitt\record.details: #[expected: expected actual: actual] "matches" expected = actual
+    ]
+
+    it "property" [
+        seed: 17
+        candidate: seed
+        ; Shrink the failing example until the next input would pass.
+        while [candidate > 0][
+            attempt: unitt\trial [
+                unitt\attach 'probe candidate
+                expects -> (candidate - 1) < 4
+            ]
+            if attempt\passed -> break
+            dec 'candidate
+        ]
+        unitt\attach 'seed seed
+        unitt\record.details: #[message: join @["seed " seed ", minimal input " candidate]]
+            "all inputs are below four" candidate < 4
+    ]
+]
+
+snapshot: unitt\results
+ensure -> snapshot\counts\tests = 3
+ensure -> snapshot\counts\assertionsFailed = 3
+ensure -> zero? snapshot\counts\assertionsPassed
+nodes: snapshot\tree\children\0\children
+ensure -> nodes\0\attachments\step = "Given an empty cart"
+ensure -> nodes\1\attachments\step = "snapshot"
+ensure -> nodes\2\attachments = #[seed: 17]
+report: unitt\render 'terminal snapshot
+ensure -> contains? report "Given an empty cart"
+ensure -> contains? report "Line 2, column 4"
+ensure -> contains? report "seed 17, minimal input 4"
+
+unitt\registerReporter 'count $[document options][to :string document\summary\tests]
+ensure -> "3" = unitt\render 'count snapshot
+document: read.json unitt\render 'json snapshot
+ensure -> document\files\0\tree\children\0\children\2\attachments\seed = 17
+ensure -> 1 = document\exitCode
+
+problem: try [unitt\record "outside" true]
+ensure -> problem\kind = unittDeclarationError
+problem: try [unitt\render 'missing snapshot]
+ensure -> problem\kind = unittExtensionError
+problem: try [unitt\run []]
+ensure -> problem\kind = unittExecutionError

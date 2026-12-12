@@ -30,3 +30,8 @@ ensure -> and? (passedAssertion\description = "publishes assertion results")
 started: select events 'item -> item\event = "caseStarted"
 skipped: first select started 'item -> item\skipped
 ensure -> skipped\description = "publishes skipped cases"
+
+ensure -> passedAssertion\id = started\0\id
+ensure -> started\0\id <> started\1\id
+suiteStart: first select events 'item -> item\event = "suiteStarted"
+ensure -> started\0\suiteId = suiteStart\id
