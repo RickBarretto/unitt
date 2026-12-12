@@ -48,11 +48,14 @@ finishFile: method [file :string prefix :string process selected][
       error: failure]
 ]
 
-startFile: method [file :string index :integer binary :string selected limit][
+startFile: method [file :string index :integer binary :string selected limit filters][
     token: join.with: "-" @[random 100000000 999999999 random 100000000 999999999]
     prefix: "unitt-v1:" ++ token ++ ":"
     process: null
     flags: @["--unittResult:" ++ token "--unittLimit:" ++ to :string limit]
+    if or? (not? empty? filters\only) [or? (not? empty? filters\exclude) filters\unskip] [
+        append 'flags "--unittSelection:" ++ encode write.json.compact filters null
+    ]
     unless empty? selected -> append 'flags "--unittCaseId:" ++ selected
     arguments: @[file] ++ flags
     launchError: try [
@@ -92,7 +95,7 @@ notify: method [callback outcome running][
     failing
 ]
 
-executeAll: method [tests binary jobs failFast selected limit onComplete][
+executeAll: method [tests binary jobs failFast selected limit filters onComplete][
     next: 0
     active: []
     count: size tests
@@ -101,7 +104,7 @@ executeAll: method [tests binary jobs failFast selected limit onComplete][
 
     while [or? (next < count) (not? empty? active)][
         while [and? (next < count) ((size active) < jobs)][
-            active: active ++ @[\startFile tests\[next] next binary selected limit]
+            active: active ++ @[\startFile tests\[next] next binary selected limit filters]
             inc 'next
         ]
 
@@ -155,7 +158,16 @@ run: method.public [tests options][
             throw.as: unittExecutionError "Use a case ID from the report with one file."
         ]
     ]
-    execution: \executeAll tests options\binary jobs options\failFast selected limit options\onComplete
+    filters: #[only: options\only exclude: options\exclude unskip: options\unskip]
+    unless and? (block? filters\only) [and? (block? filters\exclude) (logical? filters\unskip)] [
+        throw.as: unittExecutionError "only and exclude must be blocks of names, and unskip must be logical."
+    ]
+    loop @[filters\only filters\exclude] 'names [
+        unless every? names 'name -> and? (string? name) [not? empty? strip name] [
+            throw.as: unittExecutionError "Filter names must be nonempty strings."
+        ]
+    ]
+    execution: \executeAll tests options\binary jobs options\failFast selected limit filters options\onComplete
     files: new []
     problems: new []
     loop execution\outcomes 'outcome [
@@ -170,5 +182,11 @@ run: method.public [tests options][
         append 'files #[path: outcome\file tree: tree summary: counts error: outcome\error
             processExitCode: outcome\code diagnostics: outcome\diagnostics]
     ]
-    \model\document files execution options\silent problems
+    document: \model\document files execution options\silent problems
+    if all? @[empty? problems zero? document\summary\tests
+        or? (not? empty? filters\only) (not? empty? filters\exclude)] [
+        append 'problems #[stage: "selection" path: null message: "No tests matched the filters." diagnostics: []]
+        document: \model\document files execution options\silent problems
+    ]
+    document
 ]

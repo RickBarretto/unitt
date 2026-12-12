@@ -55,7 +55,9 @@ rows: method [file tree :dictionary mode :string icons? :logical color? :logical
                     ]
                     loop node\errors 'message -> append 'lines margin ++ "  " ++ message
                     if and? (not? empty? file) (in? node\status ["failed" "error"]) [
-                        append 'lines margin ++ "  " ++ (\rerun file) ++ " --case " ++ node\id
+                        command: (\rerun file) ++ " --case " ++ node\id
+                        if and? (key? node 'unskipped) [node\unskipped] -> command: command ++ " --unskip"
+                        append 'lines margin ++ "  " ++ command
                     ]
                 ]
             ][

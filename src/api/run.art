@@ -6,6 +6,7 @@ import ./"result.art"!
 
 limit: (key? args 'unittLimit)? -> to :integer args\unittLimit -> 8
 selected: (key? args 'unittCaseId)? -> to :string args\unittCaseId -> ""
+selection: (key? args 'unittSelection)? -> read.json decode to :string args\unittSelection -> #[only: [] exclude: [] unskip: false]
 reportedFailure: false
 
 frame: method [name parent id][
@@ -62,7 +63,7 @@ describe: method.public [_description _actions][
     emit.with: #[event: "suiteFinished" id: _id description: _description
         failed: positive? (counts\failed + counts\error + counts\scopeErrors)
         cleanupErrors: size cleanupErrors] unittEvent
-    if and? (not? empty? \selected) [and? (zero? counts\tests) (zero? counts\scopeErrors)] [
+    if and? (or? (not? empty? \selected) (or? (not? empty? \selection\only) (not? empty? \selection\exclude))) [and? (zero? counts\tests) (zero? counts\scopeErrors)] [
         _parent\tree\children: chop _parent\tree\children
     ]
     \life\raise failure cleanupErrors
@@ -105,14 +106,38 @@ runCase: method [unittCase unittAction unittFixtures unittAsync? unittArgs unitt
     remove.key unittCase 'trial?
 ]
 
+labels: method [options][
+    result: new []
+    loop ["category" "tags"] 'key [
+        if key? options key [
+            value: options\[key]
+            values: (block? value)? -> value -> @[value]
+            loop values 'item [
+                unless in? type item [:string :literal :word] ->
+                    throw.as: unittDeclarationError ".category and .tags expect names or blocks of names."
+                label: to :string item
+                if empty? strip label -> throw.as: unittDeclarationError "Tags and categories cannot be empty."
+                append 'result label
+            ]
+        ]
+    ]
+    unique result
+]
+
 schedule: method [_scope _description _action _options _arguments _row][
     _id: \nextId _scope _description
     if and? (not? empty? \selected) (_id <> \selected) -> return ø
+    _labels: \labels _options
+    if and? (not? empty? \selection\only) [not? some? _labels 'label -> in? label \selection\only] -> return ø
+    if some? _labels 'label -> in? label \selection\exclude -> return ø
     _skipped?: (key? _options 'skip)? -> (_options\skip ?? false) -> false
+    _unskipped?: and? _skipped? \selection\unskip
+    if \selection\unskip -> _skipped?: false
     _async?: (key? _options 'async)? -> (_options\async ?? false) -> false
     _collector: #[kind: "case" id: _id suiteId: _scope\tree\id description: _description
-        code: express.pretty _action attachments: #[] assertions: [] errors: [] trial?: false
+        code: express.pretty _action tags: _labels attachments: #[] assertions: [] errors: [] trial?: false
         status: (_skipped?)? -> "skipped" -> "pending"]
+    if _unskipped? -> _collector\unskipped: true
     _fixtures: _scope\each
     switch and? _async? (not? _skipped?) [
         if (size _scope\pending) >= \limit -> \drain _scope

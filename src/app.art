@@ -24,6 +24,13 @@ _cliSetting: $[value][
     value
 ]
 
+_filterNames: $[value][
+    if null? value -> return []
+    names: map (split.by: "," value) 'name -> strip name
+    ensure.that: "Filter names must not be empty." -> every? names 'name -> not? empty? name
+    unique names
+]
+
 _runTests: $[options :dictionary][
     requestedReporter: options\reporter ?? "terminal"
     setupStage: "configuration"
@@ -56,6 +63,9 @@ _runTests: $[options :dictionary][
         ]
         ensure.that: join @["Unknown reporter " settings\reporter ". Available: " join.with: ", " unitt\reporters] ->
             in? settings\reporter unitt\reporters
+        selected: options\case ?? ""
+        included: unique ((_filterNames options\only) ++ _filterNames options\with)
+        excluded: _filterNames options\exclude
         setupStage: "discovery"
         switch null? options\file [
             ensure.that: "--case requires --file." -> null? options\case
@@ -87,9 +97,8 @@ _runTests: $[options :dictionary][
             progressBar\increase 0
         ]
         progress: #[done: 0 failed: 0 total: size files]
-        selected: options\case ?? ""
         report: unitt\run.jobs:settings\jobs.limit:settings\limit.binary:settings\binary
-            .case:selected.failFast:settings\failFast.silent:settings\silent.onComplete: [
+            .case:selected.only:included.exclude:excluded.unskip:options\unskip?.failFast:settings\failFast.silent:settings\silent.onComplete: [
             unless null? progressBar [
                 if progressBar\active? [
                     inc 'progress\done
@@ -127,6 +136,11 @@ _runTests: $[options :dictionary][
         panic.unstyled.code:2 setupFailure\message
     ]
     print output
+    if and? (settings\reporter = "terminal") (not? empty? report\runnerErrors) [
+        loop report\runnerErrors 'problem [
+            if problem\stage = "selection" -> print problem\message
+        ]
+    ]
     if options\watch? -> return ø
     if positive? report\exitCode [
         message: "Some tests failed!"
@@ -173,6 +187,10 @@ if standalone? ::
     cliOptions: [
         path :string "Test directory"
         file :string "Run one test file"
+        only :string "Include any listed tag or category (comma-separated)"
+        with :string "Include any listed tag or category (comma-separated)"
+        exclude :string "Exclude any listed tag or category (comma-separated)"
+        unskip? "Run skipped cases that match the selection"
         case :string "Case ID to run with --file"
         limit :integer "Maximum async cases per file"
         watch? "Rerun the selection after source changes"
