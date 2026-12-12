@@ -199,6 +199,7 @@ if standalone? ::
         jobs :integer "Maximum concurrent test files"
         output :string "Terminal detail (simple, full, or failures)"
         reporter :string "Reporter (terminal or json)"
+        version? 'v "Print the Unitt version"
         clean? [] "Alias for --failed-only"
         silent? [] "Ignore assertion failures for the exit status"
         icons? "Add emoji to terminal status labels"
@@ -208,12 +209,13 @@ if standalone? ::
         to :word "no-color?" "Disable ANSI colors"
         to :word "no-progress?" "Hide file progress"
     ]
-    ; Climax only consumes its template for help and error paths.
-    if in? arg [["--version"] ["-v"]] [print script\version exit]
     climax.template:'unitt [
+        ; Climax handles these before rendering or dispatching a command.
+        if or? (in? "--version" arg) (in? "-V" arg) -> discard attr 'template
         default: command "Run Arturo tests" [] .with: cliOptions [
             unless empty? rest -> panic.unstyled.code:2 "Unexpected arguments after --."
             discard attr 'template
+            if opts\["version?"] [print script\version exit]
             _dispatch opts
         ]
     ]
