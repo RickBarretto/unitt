@@ -1,3 +1,6 @@
 import ./"unitt.art"!
 
-import (decode to :string args\unittFile)!
+testFile: decode to :string args\unittFile
+ensure.that: "Test file does not exist." -> file? testFile
+; Execute as a script so test variables are never exported by an import.
+do testFile
