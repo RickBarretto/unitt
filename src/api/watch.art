@@ -1,0 +1,37 @@
+; Poll file contents so edits on coarse timestamp filesystems are visible.
+; Never remember a selection or write a cache between invocations.
+watcher: module ::
+
+snapshot: method.public [options][
+    paths: select list.recursive "." 'name -> suffix? name ".art"
+    append 'paths "unitt.toml"
+    unless null? options\file -> append 'paths options\file
+    if and? (null? options\file) (not? null? options\path) [
+        if directory? options\path [
+            suffix: options\suffix ?? ".art"
+            append 'paths select list.recursive options\path 'name -> suffix? name suffix
+        ]
+    ]
+    state: new []
+    loop sort unique paths 'name [
+        if file? name [
+            ; Editors can replace a file while it is being read.
+            discard try [append 'state @[@[name hash read.file.binary name]]]
+        ]
+    ]
+    state
+]
+
+changed: method.public [options previous][
+    until [
+        pause 300
+        current: \snapshot options
+    ][current <> previous]
+    ; Coalesce editor save bursts before starting another run.
+    until [
+        previous: current
+        pause 150
+        current: \snapshot options
+    ][current = previous]
+    current
+]

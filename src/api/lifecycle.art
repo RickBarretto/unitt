@@ -1,15 +1,17 @@
-lifetimeFrame: $[name :string][
+life: module ::
+
+frame: method.public [name :string][
     #[name: name each: [] entered: []]
 ]
 
-_unittParseLifetime: $[declaration :block binding :literal :null owner :string][
+parseLifetime: method.public [declaration :block binding :literal :null owner :string][
     setup: new []
     cleanup: new []
     resumed?: false
 
     loop declaration 'token [
         switch (and? (word? token) (token = to :word 'resume)) [
-            if resumed? -> throw ~"Lifetime in |owner| requires exactly one top-level resume."
+            if resumed? -> throw.as: unittDeclarationError render.once "Lifetime in |owner| requires exactly one top-level resume."
             resumed?: true
         ][
             switch resumed? [append 'cleanup @[token]][append 'setup @[token]]
@@ -17,15 +19,15 @@ _unittParseLifetime: $[declaration :block binding :literal :null owner :string][
     ]
 
     unless or? resumed? (empty? declaration) [
-        throw ~"Lifetime in |owner| requires a top-level resume. Use lifetime.scratch [] for a fixture directory."
+        throw.as: unittDeclarationError render.once "Lifetime in |owner| requires a top-level resume. Use lifetime.scratch [] for a fixture directory."
     ]
     if and? (null? binding) ((empty? setup) <> (empty? cleanup)) [
-        throw ~"Lifetime in |owner| requires both setup and cleanup."
+        throw.as: unittDeclarationError render.once "Lifetime in |owner| requires both setup and cleanup."
     ]
     #[setup: setup cleanup: cleanup binding: binding]
 ]
 
-_unittNewScratch: $[][
+newScratch: method.public [][
     pid: get process 'id
     candidate: ""
     until [
@@ -37,67 +39,73 @@ _unittNewScratch: $[][
     candidate
 ]
 
-_unittEvaluate: function.inline [_unittAction :block][
-    _unittValues: @[do _unittAction]
-    unless empty? _unittValues [
-        _unittValue: last _unittValues
-        if :task = type _unittValue [
-            _unittValue: wait _unittValue
-            if error? _unittValue -> throw.as: _unittValue\kind _unittValue\message
+evaluate: method.public.inline [unittAction :block][
+    \settle @[do unittAction]
+]
+
+settle: method [unittValues][
+    unless empty? unittValues [
+        unittValue: last unittValues
+        if :task = type unittValue [
+            unittValue: wait unittValue
+            if error? unittValue -> throw unittValue
         ]
     ]
 ]
 
-_unittEnter: function.inline [_unittFixture :dictionary _unittOwner :dictionary][
-    _unittEntry: #[
-        cleanup: _unittFixture\cleanup
-        binding: _unittFixture\binding
+enter: method.public.inline [unittFixture :dictionary unittOwner :dictionary][
+    \enterWith unittFixture unittOwner #[
+        cleanup: unittFixture\cleanup
+        binding: unittFixture\binding
         path: null
         hadBinding?: false
         previous: null
     ]
-    _unittOwner\entered: _unittOwner\entered ++ @[_unittEntry]
-    unless null? _unittEntry\binding [
-        _unittEntry\hadBinding?: set? _unittEntry\binding
-        if _unittEntry\hadBinding? -> _unittEntry\previous: var _unittEntry\binding
-        _unittEntry\path: _unittNewScratch
-        let _unittEntry\binding _unittEntry\path
-    ]
-    _unittEvaluate _unittFixture\setup
 ]
 
-_unittLeave: function.inline [_unittOwner :dictionary][
-    _unittEntered: reverse _unittOwner\entered
-    _unittOwner\entered: []
-    _unittCleanupErrors: new []
+enterWith: method.inline [unittFixture unittOwner unittEntry][
+    unittOwner\entered: unittOwner\entered ++ @[unittEntry]
+    unless null? unittEntry\binding [
+        unittEntry\hadBinding?: set? unittEntry\binding
+        if unittEntry\hadBinding? -> unittEntry\previous: var unittEntry\binding
+        unittEntry\path: \newScratch
+        let unittEntry\binding unittEntry\path
+    ]
+    \evaluate unittFixture\setup
+]
 
-    loop _unittEntered '_unittEntry [
-        unless null? _unittEntry\path -> let _unittEntry\binding _unittEntry\path
-        _unittCleanupError: try [_unittEvaluate _unittEntry\cleanup]
-        if error? _unittCleanupError -> append '_unittCleanupErrors _unittCleanupError
+leave: method.public [unittOwner :dictionary][
+    unittEntered: reverse unittOwner\entered
+    unittOwner\entered: []
+    unittCleanupErrors: new []
 
-        unless null? _unittEntry\path [
-            _unittCleanupError: try [
-                switch (symlink? _unittEntry\path) [
-                    delete _unittEntry\path
+    loop unittEntered 'unittEntry [
+        unless null? unittEntry\path -> let unittEntry\binding unittEntry\path
+        unittCleanupError: try [\evaluate unittEntry\cleanup]
+        if error? unittCleanupError -> append 'unittCleanupErrors unittCleanupError
+
+        unless null? unittEntry\path [
+            unittCleanupError: try [
+                switch (symlink? unittEntry\path) [
+                    delete unittEntry\path
                 ][
-                    if exists? _unittEntry\path -> delete.directory _unittEntry\path
+                    if exists? unittEntry\path -> delete.directory unittEntry\path
                 ]
             ]
-            if error? _unittCleanupError -> append '_unittCleanupErrors _unittCleanupError
-            switch _unittEntry\hadBinding? [
-                let _unittEntry\binding _unittEntry\previous
+            if error? unittCleanupError -> append 'unittCleanupErrors unittCleanupError
+            switch unittEntry\hadBinding? [
+                let unittEntry\binding unittEntry\previous
             ][
-                unset _unittEntry\binding
+                unset unittEntry\binding
             ]
         ]
     ]
-    _unittCleanupErrors
+    unittCleanupErrors
 ]
 
-_unittRaise: $[primary :error :null cleanupErrors :block][
+raise: method.public [primary :error :null cleanupErrors :block][
     switch (empty? cleanupErrors) [
-        if error? primary -> throw.as: primary\kind primary\message
+        if error? primary -> throw primary
     ][
         messages: map cleanupErrors 'failure -> "Cleanup failed: " ++ failure\message
         if error? primary [

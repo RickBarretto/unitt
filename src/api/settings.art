@@ -1,3 +1,10 @@
+findTests: $[at :string suffixedBy :string][
+    at | list.recursive
+       | select => [suffix? & suffixedBy]
+       | map => normalize
+       | sort
+]
+
 define :Settings [
     init: constructor [
         path :string
@@ -9,6 +16,8 @@ define :Settings [
         failFast :logical
         reporter :string
         progress :logical
+        limit :integer
+        reporters :block
     ]
 ]
 
@@ -30,6 +39,8 @@ mergeSettings: $[sources :block][
         failFast: false
         reporter: "terminal"
         progress: true
+        limit: 8
+        reporters: []
     ]
 
     loop sources 'source [
@@ -41,8 +52,8 @@ mergeSettings: $[sources :block][
 
     ensure.that: "jobs must be a positive integer." ->
         (integer? settings\jobs)? -> positive? settings\jobs -> false
-    ensure.that: "reporter must be terminal or json." ->
-        in? settings\reporter ["terminal" "json"]
+    ensure.that: "limit must be a positive integer." ->
+        (integer? settings\limit)? -> positive? settings\limit -> false
 
     to :Settings settings
 ]
