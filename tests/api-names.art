@@ -19,3 +19,16 @@ ensure -> (map result\specs 'spec -> spec\description) = [
     "canonical RSpec names"
     "compatibility aliases"
 ]
+
+describe "a test can use ordinary variable names" [
+    name: "Ada"
+    options: 42
+    it "sees the caller's bindings" [
+        details: "ready"
+        expects -> name = "Ada"
+        expects -> options = 42
+        expects -> details = "ready"
+    ]
+]
+final: unitt\results
+ensure -> final\counts\passed = 3

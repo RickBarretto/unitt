@@ -18,12 +18,12 @@ ensure -> result\counts\assertionsFailed = 1
 ensure -> cases\2\errors = ["case error"]
 ensure -> result\failed?
 
-reports: @[#[filename: "example.art" tree: result\tree errors: []]]
-simple: renderTerminal reports "simple" false false
-full: renderTerminal reports "full" true true
-failures: renderTerminal reports "failures" false false
+simple: unitt\render 'terminal result
+full: unitt\render.output:"full".icons.color 'terminal result
+failures: unitt\render.output:"failures" 'terminal result
 ensure -> contains? simple "  outer\n    inner"
 ensure -> contains? simple "ERROR   errors after an assertion"
+ensure -> contains? simple "case error"
 ensure -> contains? full "✅"
 ensure -> contains? full "\e[32m"
 ensure -> not? contains? simple "\e["
