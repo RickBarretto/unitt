@@ -47,6 +47,8 @@ if [ "$(arturo --no-color -e 'prints sys\os')" = linux ] && command -v script >/
     TERM=xterm script -qec 'stty cols 80 && arturo --no-color src/app.art --jobs 1 --fail-fast --silent=false' /dev/null > report || status=$?
     test "$status" -eq 1
     grep -Fq 'Test files' report
+    grep -Fq '0 running  1 failed' report
+    if grep -q ' ignores ' report; then exit 1; fi
     grep -Fq "$(printf '\033[?25h')" report
     grep -Fq '0 cancelled, 1 not started' report
 

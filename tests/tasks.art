@@ -1,0 +1,17 @@
+import ./"../src/unitt.art"!
+
+describe "returned tasks" [
+    lifetime.each [resource: "ready" resume ensure -> resource = "ready"]
+    it "synchronous" [
+        expects -> resource = "ready"
+        do.async [pause 10 throw "not awaited"]
+    ]
+    it.async "asynchronous" [
+        do.async [pause 5 throw "awaited"]
+    ]
+]
+result: unitt\results
+cases: result\tree\children\0\children
+ensure -> cases\0\status = "passed"
+ensure -> cases\1\status = "error"
+ensure -> cases\1\errors = ["awaited"]

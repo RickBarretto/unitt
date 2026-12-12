@@ -68,6 +68,18 @@ jobs:
             - name: Test Climax CLI
               run: bash tests/cli.sh
 
+            - name: Test extension contracts and diagnostics
+              run: |
+                arturo --no-color tests/events.art
+                arturo --no-color tests/extensions.art
+                arturo --no-color tests/diagnostics.art
+                arturo --no-color tests/tasks.art
+                bash tests/plugins.sh
+
+            - name: Test installed package
+              if: matrix.os == 'linux'
+              run: bash tests/package.sh
+
             - name: Test JSON discovery errors
               run: |
                 mkdir no-tests
@@ -162,5 +174,4 @@ jobs:
 
                 arturo --no-color src/unitt.art
                 arturo --no-color src/api/settings.art
-                arturo --no-color src/api/spec.art
-                arturo --no-color src/api/test.art
+                arturo --no-color example/plugin-demo.art

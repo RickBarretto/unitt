@@ -1,0 +1,33 @@
+import ./"../src/unitt.art"!
+
+state: #[calls: 0]
+getValue: $[][inc 'state\calls "hello\nβ\t"]
+it "text" [
+    expects [equal? "hello\nβ " getValue]
+    expects -> "😀a" = "😀b"
+    expects -> "" = "longer"
+    expects -> "end" = "end\n"
+    expects.be: 'equal? @[repeat "a" 1000 (repeat "a" 999) ++ "b"]
+]
+it "binary" [
+    expects.be: 'equal? @[to :binary "foo" to :binary "fog"]
+    expects.be: 'equal? @[to :binary "" to :binary "a"]
+]
+it "nested" [
+    expects [equal? #[title: [1 2]] #[title: [1 3]]]
+    expects [equal? [1] [1 2]]
+]
+result: unitt\results
+ensure -> state\calls = 1
+ensure -> result\counts\assertionsFailed = 9
+ensure -> zero? result\counts\error
+plain: unitt\render 'terminal result
+loop ["Line 2, column 2" "Line 1, column 2" "Line 1, column 1000"
+    "Byte offset 0x0002" "66 6F 6F" "66 6F 67" "0 vs 1 bytes" {At ["title" 1]}] 'part [
+    ensure.that: part -> contains? plain part
+]
+ensure -> not? contains? plain repeat "a" 210
+report: read.json unitt\render 'json result
+nodes: report\files\0\tree\children
+ensure -> (size nodes\0\assertions\4\details\expected\value) = 1000
+ensure -> nodes\1\assertions\0\details\actual\value = "66 6F 67"
