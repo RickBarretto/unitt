@@ -13,8 +13,10 @@ unitt() {
 help=$(unitt --help)
 printf '%s\n' "$help" | grep -q -- '--fail-fast'
 printf '%s\n' "$help" | grep -q -- '--no-progress'
-version=$(unitt --version)
+printf '%s\n' "$help" | grep -Fq -- '-v, --version'
+version=$(unitt --version 2> version-errors)
 test -n "$version"
+test ! -s version-errors
 test "$(unitt -v)" = "$version"
 
 status=0
