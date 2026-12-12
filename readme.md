@@ -145,6 +145,66 @@ failures still appear in the report but do not change a successful exit code.
 unitt --reporter json > unitt-report.json
 ```
 
+### Output in CI
+
+A non-interactive run prints the case tree and failure details without the
+progress bar. For example, `unitt --file tests/diagnostics.art --no-color`
+includes the following excerpt for a failed binary comparison:
+
+```text
+tests/diagnostics.art
+  FAIL    binary
+    equal? 66 6F 6F 66 6F 67
+      Byte offset 0x0002  (3 vs 3 bytes)
+      - 0x0000  66 6F 6F
+      + 0x0000  66 6F 67
+                      ^^
+    unitt --file 'tests/diagnostics.art' --case u5573125a9ca0
+```
+
+The command ends with the full test and assertion totals and returns exit
+code 1. Case IDs depend on the declarations in the file. Use the command
+printed by your own run when reproducing a failure.
+
+For tools that consume results, choose JSON. Standard output contains a
+single compact document. The following is a formatted excerpt from the same
+run. Each assertion includes its expression and result. Failed comparisons
+can also include typed expected and actual values and a collection path.
+
+```json
+{
+  "format": "unitt",
+  "version": 1,
+  "exitCode": 1,
+  "summary": {
+    "tests": 3,
+    "passed": 0,
+    "failed": 3,
+    "error": 0,
+    "skipped": 0,
+    "pending": 0,
+    "assertionsPassed": 0,
+    "assertionsFailed": 9,
+    "scopeErrors": 0,
+    "fileErrors": 0
+  }
+}
+```
+
+The excerpt omits `files`, `runnerErrors`, `cancelled` and `unstarted`.
+To retain the complete report in CI, redirect stdout and let the exit status
+indicate the outcome:
+
+```sh
+unitt --reporter json > unitt-report.json
+```
+
+Assertion failures and test errors return 1. Runner, configuration and
+discovery errors return 2. Diagnostic messages may also appear on stderr.
+The compatibility fields in `unitt\results` are dictionaries in v4, and
+JSON case nodes include IDs, source blocks, attachments and optional
+structured assertion details. Consumers should allow these additional fields.
+
 ### Asynchronous cases
 
 Use `it.async` or `test.async` for independent cases that wait on I/O. They run
