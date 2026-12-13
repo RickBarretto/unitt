@@ -27,6 +27,18 @@ ensure -> result\counts\passed = 1
 ensure -> not? set? 'scheduleCase
 ART
 arturo --no-color "$home/usage.art"
+
+mkdir "$home/project"
+cat > "$home/project/worker-test.art" <<'ART'
+it "runs outside the package directory" [expects -> true]
+ART
+(
+    cd "$home/project"
+    arturo --no-color -e 'import '\''unitt!
+    report: unitt\run "worker-test.art"
+    ensure -> report\summary\passed = 1'
+)
+
 if [ -n "${ARTCISM_CHECKOUT:-}" ]; then
     (cd "$ARTCISM_CHECKOUT" && bash tests/runner.sh)
 fi

@@ -2,7 +2,7 @@ workers: module ::
 
 import ./"result.art"!
 
-workerEntry: absolute "../worker.art"
+workerEntry: normalize relative "../worker.art"
 
 fileError: method [file :string message :string][
     #[file: file result: null code: null diagnostics: [] error: message]
