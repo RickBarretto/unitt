@@ -15,6 +15,15 @@ define :unittProgress is :progressbar [
     percentage: method [][
         pad ((to.format:".1f" :string ((\current * 100) // \maxValue)) ++ "%") \percentageSize
     ]
+
+    clearLine: method [][
+        prints "\r\e[2K"
+    ]
+
+    width: method [][
+        ; Leave room for the completed percentage and avoid wrapping.
+        terminal\width - 2
+    ]
 ]
 
 _cliSetting: $[value][
@@ -35,6 +44,8 @@ _runTests: $[options :dictionary][
     requestedReporter: options\reporter ?? "terminal"
     setupStage: "configuration"
     progressBar: null
+    progressVisible?: false
+    footer: ""
     setupFailure: try [
         overrides: #[
             path: options\path
@@ -90,27 +101,28 @@ _runTests: $[options :dictionary][
             color?: and? (not? options\["no-color?"]) (positive? terminal\colors)
             filledColor: color? ? -> #cyan -> #white
             trackColor: color? ? -> #gray -> #white
-            progressBar: to.static.simple.hide.label:"Test files"
+            progressBar: to.static.simple.label:"Test files"
                 .onMark:filledMark.offMark:trackMark.onColor:filledColor.offColor:trackColor :unittProgress @[size files]!
             ; Leave the cursor visible even if Ctrl+C interrupts a long worker.
             cursor true
-            progressBar\increase 0
+            prints progressBar\barLine
+            progressVisible?: true
         ]
         progress: #[done: 0 failed: 0 total: size files]
         report: unitt\run.jobs:settings\jobs.limit:settings\limit.binary:settings\binary
             .case:selected.only:included.exclude:excluded.unskip:options\unskip?.failFast:settings\failFast.silent:settings\silent.onComplete: [
             unless null? progressBar [
-                if progressBar\active? [
-                    inc 'progress\done
-                    if completion\failed -> inc 'progress\failed
-                    if terminal\width >= 76 [
-                        progressBar\label: join @["Test files " progress\done "/" progress\total
-                            "  " completion\running " running  " progress\failed " failed"]
-                    ]
-                    (terminal\width >= minimumProgressWidth)?
-                        -> progressBar\increase 1
-                        -> do [progressBar\stop]
+                inc 'progress\done
+                if completion\failed -> inc 'progress\failed
+                progressBar\current: progress\done
+                progressBar\label: "Test files"
+                if terminal\width >= 76 [
+                    progressBar\label: join @["Test files " progress\done "/" progress\total
+                        "  " completion\running " running  " progress\failed " failed"]
                 ]
+                if progressVisible? -> progressBar\clearLine
+                progressVisible?: terminal\width >= minimumProgressWidth
+                if progressVisible? -> prints progressBar\barLine
             ]
         ] files
         setupStage: "reporting"
@@ -118,8 +130,8 @@ _runTests: $[options :dictionary][
         output: unitt\render.output:mode.icons:options\icons?.color:color? settings\reporter report
     ]
     unless null? progressBar [
-        ; Evaluate the zero-argument method after the bar has been assigned.
-        if progressBar\active? -> do [progressBar\stop]
+        if progressVisible? -> do [progressBar\clearLine]
+        if terminal\width >= minimumProgressWidth -> footer: do [progressBar\barLine]
     ]
 
     if error? setupFailure [
@@ -131,9 +143,13 @@ _runTests: $[options :dictionary][
         ]
         if options\watch? [
             print setupFailure\message
+            print "Watching for changes (Ctrl+C to stop)"
+            unless empty? footer -> print footer
             return ø
         ]
-        panic.unstyled.code:2 setupFailure\message
+        message: setupFailure\message
+        unless empty? footer -> message: message ++ "\n" ++ footer
+        panic.unstyled.code:2 message
     ]
     print output
     if and? (settings\reporter = "terminal") (not? empty? report\runnerErrors) [
@@ -141,15 +157,21 @@ _runTests: $[options :dictionary][
             if problem\stage = "selection" -> print problem\message
         ]
     ]
-    if options\watch? -> return ø
+    if options\watch? [
+        print "Watching for changes (Ctrl+C to stop)"
+        unless empty? footer -> print footer
+        return ø
+    ]
     if positive? report\exitCode [
         message: "Some tests failed!"
         if or? (report\exitCode = 2) (positive? report\summary\error + report\summary\scopeErrors) [
             message: "Test file execution failed!"
         ]
         if requestedReporter <> "terminal" -> panic.code:report\exitCode message
+        unless empty? footer -> message: message ++ "\n" ++ footer
         panic.unstyled.code:report\exitCode message
     ]
+    unless empty? footer -> print footer
 ]
 
 _dispatch: $[options][
@@ -163,7 +185,6 @@ _dispatch: $[options][
     baseline: watcher\snapshot options
     while [true][
         _runTests options
-        print "Watching for changes (Ctrl+C to stop)"
         baseline: watcher\changed options baseline
     ]
 ]

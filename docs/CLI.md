@@ -13,9 +13,9 @@ On other platforms, Unitt cancels active workers.
 Set `jobs` or `failFast` in `config.art` or `unitt.toml` to change the defaults.
 CLI options take priority over `config.art`, then `unitt.toml`.
 
-Progress appears by default in interactive terminal runs and clears before the
-report. To hide it, run `unitt --no-progress` or set `progress: false` in
-`config.art`.
+Progress updates on one line during interactive terminal runs. The final bar
+stays visible below the report. To hide it, run `unitt --no-progress` or set
+`progress: false` in `config.art`.
 
 ## Reproduce a failure
 

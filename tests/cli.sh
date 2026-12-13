@@ -57,6 +57,10 @@ if [ "$(arturo --no-color -e 'prints sys\os')" = linux ] && command -v script >/
     if grep -q ' ignores ' report; then exit 1; fi
     grep -Fq "$(printf '\033[?25h')" report
     grep -Fq '0 cancelled, 1 not started' report
+    tail -n 1 report | grep -Fq 'Test files 1/2  0 running  1 failed'
+
+    TERM=xterm script -qec 'stty cols 80 && arturo --no-color src/app.art --file cases/example.art' /dev/null > report
+    tail -n 1 report | grep -Eq 'Test files 1/1 .*100\.0%'
 
     TERM=xterm script -qec 'stty cols 80 && arturo --no-color src/app.art --no-progress' /dev/null > report
     grep -Fq 'failing fixture' report
