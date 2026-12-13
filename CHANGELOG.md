@@ -2,7 +2,15 @@
 
 All notable changes to Unitt are recorded here.
 
-## Unreleased
+## 4.0.0
+
+### Highlights
+
+- Run test files concurrently with bounded workers and fail-fast support.
+- Define parameterized and asynchronous cases, scoped fixtures, and scratch directories.
+- Load plugins and custom reporters through configuration or the programmatic API.
+- Consume versioned JSON reports and lifecycle events in integrations.
+- Use Arturo 0.11 or later.
 
 ### Added
 
