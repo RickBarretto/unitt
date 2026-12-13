@@ -39,3 +39,12 @@ The workloads cover one file with 500 cases, 128 and 256 short files, 96 files
 with 20 cases each, and 64 files with an independent 25 ms wait each. The Linux
 CI benchmark publishes Markdown in the job summary and saves Markdown and JSON
 as an artifact. Timings are informational.
+
+Use `--suite io` to run just the async benchmarks or `--suite files` for the
+v3 comparison. The I/O trials use one test file and one worker to isolate
+case scheduling. They compare serial cases awaiting the same I/O tasks with
+`it.async` at limits of two and eight. The disk trials write and read back 64
+distinct files of 4 KiB or 1 MiB each. They also time ordinary blocking
+`write` and use buffered writes without forcing a flush to storage. The HTTP
+trials fetch 32 HTML responses from a local server, with zero or 40 ms of
+added server delay per response.
