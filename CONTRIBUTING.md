@@ -18,3 +18,24 @@ The public DSL and `unitt` namespace live in `src/unitt.art`. `src/api` contains
 Each test file runs in a worker. The parent collects its structured result in memory and renders the ordered report. Async cases cooperate within a file; file workers run concurrently. Plugin reporters receive the assembled document in the parent. See [plugin development](docs/PLUGINS.md) for the extension contract.
 
 The `tests` directory covers the public API and runner behavior. Shell scripts exercise the CLI and worker integration; Arturo files exercise the DSL and result model. The CI workflow describes the supported platform matrix.
+
+## Benchmarks
+
+Install [Peregrino](https://github.com/drkameleon/peregrino) with
+`arturo -p install peregrino 0.2.0` and make sure its executable is on your
+`PATH`. With Python 3, Arturo, and Unitt's CLI dependencies installed, run:
+
+```sh
+python3 benchmarks/compare.py --output /tmp/unitt-benchmarks
+```
+
+The benchmark uses the local `v3.1.1` tag and your checkout with the same Arturo
+executable and generated test cases. It checks passing assertion counts before
+timing the full CLI for v3, v4 with one worker, and v4 with four workers.
+Peregrino runs one warmup and seven measurements per configuration by default.
+Use `--runs` to change the sample count.
+
+The workloads cover one file with 500 cases, 128 and 256 short files, 96 files
+with 20 cases each, and 64 files with an independent 25 ms wait each. The Linux
+CI benchmark publishes Markdown in the job summary and saves Markdown and JSON
+as an artifact. Timings are informational.

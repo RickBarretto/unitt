@@ -1,0 +1,45 @@
+name: Benchmarks
+
+on:
+  push:
+    branches: [master]
+    tags: ['v4.*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: Compare with Unitt v3.1.1
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: arturo-lang/setup-arturo@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          os: linux
+          arch: amd64
+          from: latest
+      - name: Install benchmark dependencies
+        run: |
+          arturo -p install climax 0.1.0
+          arturo -p install progressive 0.0.3
+          arturo -p install peregrino 0.2.0
+          echo "$HOME/.arturo/packages/bin" >> "$GITHUB_PATH"
+      - name: Run Peregrino comparison
+        run: python3 benchmarks/compare.py --output "$RUNNER_TEMP/unitt-benchmarks"
+      - name: Publish benchmark summary
+        run: |
+          results="$RUNNER_TEMP/unitt-benchmarks"
+          cat "$results/environment.md" "$results"/single-dense-file.md \
+            "$results"/[0-9]*.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unitt-benchmarks
+          path: ${{ runner.temp }}/unitt-benchmarks
+          if-no-files-found: error
