@@ -64,12 +64,13 @@ unitt: module [
         ;;     only: :block « select cases with any of these tags or categories
         ;;     exclude: :block « omit cases with any of these tags or categories
         ;;     unskip: :logical « run selected skipped cases
+        ;;     plugins: :block « packages imported in each worker
         ;;     onComplete: :block « observe each completed file
         ;; ]
         ;; returns: :dictionary
         ;; example: { report: unitt\run.jobs: 1 "tests/math.art" }
         options: attrs
-        defaults: #[jobs: 4 limit: 8 binary: sys\binary failFast: false silent: false case: "" only: [] exclude: [] unskip: false onComplete: []]
+        defaults: #[jobs: 4 limit: 8 binary: sys\binary failFast: false silent: false case: "" only: [] exclude: [] unskip: false plugins: [] onComplete: []]
         loop options [key value] -> set defaults key value
         \workers\run ((string? files)? -> @[files] -> files) defaults
     ]
@@ -244,7 +245,11 @@ test: var 'it
 assert: var 'expects
 
 on BeforeExit [
-    finalError: try [finalPayload: unitt\finish]
+    finalError: try [
+        finalPayload: (and? (key? args 'unittResult) (set? 'unittPluginError))?
+            -> #[pluginError: unittPluginError]
+            -> unitt\finish
+    ]
     if error? finalError -> panic.unstyled finalError\message
     if key? args 'unittResult [
         token: to :string args\unittResult

@@ -110,7 +110,7 @@ _runTests: $[options :dictionary][
         ]
         progress: #[done: 0 failed: 0 total: size files]
         report: unitt\run.jobs:settings\jobs.limit:settings\limit.binary:settings\binary
-            .case:selected.only:included.exclude:excluded.unskip:options\unskip?.failFast:settings\failFast.silent:settings\silent.onComplete: [
+            .plugins:settings\plugins.case:selected.only:included.exclude:excluded.unskip:options\unskip?.failFast:settings\failFast.silent:settings\silent.onComplete: [
             unless null? progressBar [
                 inc 'progress\done
                 if completion\failed -> inc 'progress\failed

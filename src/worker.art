@@ -2,5 +2,14 @@ import ./"unitt.art"!
 
 testFile: decode to :string args\unittFile
 ensure.that: "Test file does not exist." -> file? testFile
+if key? args 'unittPlugins [
+    loop (read.json decode to :string args\unittPlugins) '_plugin [
+        _pluginFailure: try [import _plugin!]
+        if error? _pluginFailure [
+            unittPluginError: "Failed to import plugin " ++ (express _plugin) ++ ": " ++ _pluginFailure\message
+            panic.unstyled.code:2 unittPluginError
+        ]
+    ]
+]
 ; Execute as a script so test variables are never exported by an import.
 do testFile

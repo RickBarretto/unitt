@@ -18,6 +18,7 @@ define :Settings [
         progress :logical
         limit :integer
         reporters :block
+        plugins :block
     ]
 ]
 
@@ -41,6 +42,7 @@ mergeSettings: $[sources :block][
         progress: true
         limit: 8
         reporters: []
+        plugins: []
     ]
 
     loop sources 'source [
