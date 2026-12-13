@@ -48,3 +48,15 @@ distinct files of 4 KiB or 1 MiB each. They also time ordinary blocking
 `write` and use buffered writes without forcing a flush to storage. The HTTP
 trials fetch 32 HTML responses from a local server, with zero or 40 ms of
 added server delay per response.
+
+Use `--suite tasks` to compare synchronous and asynchronous cases without I/O
+in the case bodies. One workload runs 500 trivial assertions to show
+scheduling overhead. The other runs 56 cases that each compute and verify a
+checksum over 750,000 iterations. The CLI uses one file worker throughout.
+
+```sh
+python3 benchmarks/compare.py --suite tasks --limits 2 8 14 \
+  --output /tmp/unitt-tasks
+```
+
+`--limits` sets the concurrency bounds for cases inside one test file.

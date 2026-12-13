@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   compare:
-    name: File workers and async I/O
+    name: File workers and async cases
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -37,7 +37,8 @@ jobs:
         run: |
           results="$RUNNER_TEMP/unitt-benchmarks"
           cat "$results/environment.md" "$results"/single-dense-file.md \
-            "$results"/[0-9]*.md "$results"/io-*.md >> "$GITHUB_STEP_SUMMARY"
+            "$results"/[0-9]*.md "$results"/io-*.md "$results"/tasks-*.md \
+            >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: unitt-benchmarks

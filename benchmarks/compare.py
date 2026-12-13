@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Benchmark Unitt file workers and async I/O cases with Peregrino."""
+"""Benchmark Unitt file workers and async cases with Peregrino."""
 
 import argparse
 from contextlib import contextmanager
@@ -16,6 +16,8 @@ from time import sleep
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = "v3.1.1"
+CPU_ITERATIONS = 750_000
+CPU_CHECKSUM = (CPU_ITERATIONS * (CPU_ITERATIONS + 1) // 2) % 1009
 WORKLOADS = [
     ("single-dense-file", 1, 500, 0),
     ("128-short-files", 128, 1, 0),
@@ -144,7 +146,7 @@ def serve_pages():
             thread.join()
 
 
-def benchmark_io_workload(
+def benchmark_cases(
     scratch, name, heading, cases, body, args, *, payload_size=0, blocking_body=None,
 ):
     directory = scratch / name
@@ -169,8 +171,8 @@ def benchmark_io_workload(
         (specs / "io.spec.art").write_text("\n".join(fixture) + "\n", encoding="utf-8")
     configurations = [
         (serial, ["--jobs", "1"], False),
-        (concurrent, ["--jobs", "1", "--limit", "2"], False),
-        (concurrent, ["--jobs", "1", "--limit", "8"], False),
+        *((concurrent, ["--jobs", "1", "--limit", str(limit)], False)
+          for limit in args.limits),
     ]
     if blocking_body:
         configurations.insert(0, (blocking, ["--jobs", "1"], False))
@@ -181,7 +183,7 @@ def benchmark_io(scratch, args):
     check_write = ('    expects -> (read.file "@FILE@") = payload\n'
                    '    delete "@FILE@"')
     for size, label in ((4096, "4 KiB"), (1048576, "1 MiB")):
-        benchmark_io_workload(
+        benchmark_cases(
             scratch, f"io-write-{size}", f"Write and verify 64 files of {label}",
             64, 'task: write.async payload "@FILE@"\n'
                 '    discard wait task\n' + check_write,
@@ -190,7 +192,7 @@ def benchmark_io(scratch, args):
         )
     with serve_pages() as url:
         for route, label in (("fast", "no added delay"), ("delayed", "40 ms server delay")):
-            benchmark_io_workload(
+            benchmark_cases(
                 scratch, f"io-http-{route}", f"Fetch 32 HTML pages ({label})",
                 32, f'task: request.async "{url}/{route}" null\n'
                     '    response: wait task\n'
@@ -199,14 +201,30 @@ def benchmark_io(scratch, args):
             )
 
 
+def benchmark_tasks(scratch, args):
+    benchmark_cases(
+        scratch, "tasks-trivial", "500 trivial cases in one file", 500,
+        "expects -> 1 = 1", args,
+    )
+    benchmark_cases(
+        scratch, "tasks-cpu", f"56 CPU-only cases, {CPU_ITERATIONS:,} iterations each", 56,
+        f"checksum: 0 loop 1..{CPU_ITERATIONS} 'n [checksum: (checksum + n) % 1009]\n"
+        f"    expects -> checksum = {CPU_CHECKSUM}", args,
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runs", type=int, default=7, help="measured runs per configuration")
     parser.add_argument("--output", type=Path, help="save Peregrino JSON and Markdown here")
-    parser.add_argument("--suite", choices=("all", "files", "io"), default="all")
+    parser.add_argument("--suite", choices=("all", "files", "io", "tasks"), default="all")
+    parser.add_argument("--limits", type=int, nargs="+", default=[2, 8],
+                        help="async case limits for the io and tasks suites (default: 2 8)")
     args = parser.parse_args()
     if args.runs < 1:
         parser.error("--runs must be positive")
+    if min(args.limits) < 1 or len(set(args.limits)) != len(args.limits):
+        parser.error("--limits requires distinct positive values")
 
     arturo_version = subprocess.check_output(["arturo", "--version"], text=True).strip()
     dirty = " (working tree changes)" if git("status", "--porcelain", "--", "src", "benchmarks") else ""
@@ -226,6 +244,8 @@ def main():
             benchmark_files(Path(scratch), args)
         if args.suite in ("all", "io"):
             benchmark_io(Path(scratch), args)
+        if args.suite in ("all", "tasks"):
+            benchmark_tasks(Path(scratch), args)
 
 
 if __name__ == "__main__":
