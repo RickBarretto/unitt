@@ -15,18 +15,27 @@ finishFile: method [file :string prefix :string process selected][
     lines: split.lines process\output
     frames: select lines 'line -> prefix? line prefix
 
+    pluginError: null
     result: null
     reportedFailure: false
     if one? size frames [
         err: try [
             payload: read.json drop.times: (size prefix) first frames
-            reportedFailure: true = payload\reportedFailure
-            result: #[]
-            result\tree: payload\tree
-            result\counts: \model\summary result\tree
-            result\failed?: positive? (result\counts\failed + result\counts\error + result\counts\scopeErrors)
+            switch key? payload 'pluginError [
+                pluginError: payload\pluginError
+            ][
+                reportedFailure: true = payload\reportedFailure
+                result: #[]
+                result\tree: payload\tree
+                result\counts: \model\summary result\tree
+                result\failed?: positive? (result\counts\failed + result\counts\error + result\counts\scopeErrors)
+            ]
         ]
         if error? err -> result: null
+    ]
+
+    if string? pluginError [
+        return #[file: file result: null code: process\code diagnostics: [] error: pluginError]
     ]
 
     failure: (null? result)?
@@ -50,7 +59,7 @@ finishFile: method [file :string prefix :string process selected][
       error: failure]
 ]
 
-startFile: method [file :string index :integer binary :string selected limit filters][
+startFile: method [file :string index :integer binary :string selected limit filters plugins][
     token: join.with: "-" @[random 100000000 999999999 random 100000000 999999999]
     prefix: "unitt-v1:" ++ token ++ ":"
     process: null
@@ -59,6 +68,7 @@ startFile: method [file :string index :integer binary :string selected limit fil
     if or? (not? empty? filters\only) [or? (not? empty? filters\exclude) filters\unskip] [
         append 'flags "--unittSelection:" ++ encode write.json.compact filters null
     ]
+    unless empty? plugins -> append 'flags "--unittPlugins:" ++ encode write.json.compact plugins null
     unless empty? selected -> append 'flags "--unittCaseId:" ++ selected
     arguments: @[\workerEntry] ++ flags
     launchError: try [
@@ -98,7 +108,7 @@ notify: method [callback outcome running][
     failing
 ]
 
-executeAll: method [tests binary jobs failFast selected limit filters onComplete][
+executeAll: method [tests binary jobs failFast selected limit filters plugins onComplete][
     next: 0
     active: []
     count: size tests
@@ -107,7 +117,7 @@ executeAll: method [tests binary jobs failFast selected limit filters onComplete
 
     while [or? (next < count) (not? empty? active)][
         while [and? (next < count) ((size active) < jobs)][
-            active: active ++ @[\startFile tests\[next] next binary selected limit filters]
+            active: active ++ @[\startFile tests\[next] next binary selected limit filters plugins]
             inc 'next
         ]
 
@@ -170,7 +180,11 @@ run: method.public [tests options][
             throw.as: unittExecutionError "Filter names must be nonempty strings."
         ]
     ]
-    execution: \executeAll tests options\binary jobs options\failFast selected limit filters options\onComplete
+    plugins: options\plugins
+    unless and? (block? plugins) [every? plugins 'plugin -> and? (string? plugin) [not? empty? strip plugin]] [
+        throw.as: unittExecutionError "plugins must be a block of nonempty strings."
+    ]
+    execution: \executeAll tests options\binary jobs options\failFast selected limit filters plugins options\onComplete
     files: new []
     problems: new []
     loop execution\outcomes 'outcome [

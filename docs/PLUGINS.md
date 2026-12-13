@@ -1,6 +1,20 @@
 # Plugin development
 
-Plugins can define new test vocabulary, collect assertions and register reporters. Each worker has its own context; reporters configured for the CLI load in the parent process.
+Plugins can define new test vocabulary, collect assertions and register reporters. Reporters configured for the CLI load in the parent process.
+
+Use `plugins` to make a DSL available to every spec without repeating its
+import. For example, configure BDD in `config.art`:
+
+```arturo
+plugins: ["unitt-bdd"]
+reporters: ["unitt-bdd/reporter"]
+reporter: "bdd"
+```
+
+In `unitt.toml`, the same worker setting is `plugins = ["unitt-bdd"]`.
+Workers import the entries in order with `import ...!` after loading Unitt
+and before executing the spec. An empty list disables plugin imports. A
+failed import is reported as a file error and stops that worker before the spec runs.
 
 Import Unitt before registering extensions. Each worker has its own context.
 The parent receives a single ordered report per file in memory. Explicit
@@ -20,7 +34,7 @@ print unitt\render 'count report
 
 `unitt\run` accepts one path or a block of paths and returns a dictionary
 with the same fields as JSON v1. It takes `.binary`, `.jobs`, `.limit`,
-`.case`, `.silent`, `.failFast` and `.onComplete`. It runs the specified
+`.case`, `.silent`, `.failFast`, `.plugins` and `.onComplete`. It runs the specified
 files directly. Discovery and project configuration belong to the CLI.
 Check `report\exitCode` for the outcome. Invalid invocation raises
 `unittExecutionError`.
