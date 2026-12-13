@@ -121,7 +121,8 @@ To make a test file runnable on its own, start it with `import {unitt}!` and add
 
 | Looking for… | Read |
 | --- | --- |
-| Test selection, watch mode, configuration, and CI output | [CLI guide](docs/CLI.md) |
+| Test selection, watch mode, and CI output | [CLI guide](docs/CLI.md) |
+| Project settings, plugin imports, and reporter setup | [Configuration guide](docs/CONFIGURATION.md) |
 | Assertions, fixtures, async cases, and standalone scripts | [Test API](docs/API.md) |
 | Running files and handling reports from Arturo | [Programmatic use](docs/PROGRAMMATIC.md) |
 | Custom assertions, reporters, and lifecycle events | [Plugin API](docs/PLUGINS.md) |

@@ -1,6 +1,6 @@
 # Plugin development
 
-Plugins can define new test vocabulary, collect assertions and register reporters. Reporters configured for the CLI load in the parent process.
+Plugins can define new test vocabulary, collect assertions and register reporters. Reporters configured for the CLI load in the parent process. See the [configuration guide](CONFIGURATION.md) for complete examples of loading a local plugin and selecting a custom reporter.
 
 Use `plugins` to make a DSL available to every spec without repeating its
 import. For example, configure BDD in `config.art`:

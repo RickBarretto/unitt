@@ -1,5 +1,7 @@
-; Configuration for unitt
+; Unitt reads this file from the directory where you run the CLI.
+; CLI options override these settings, which override unitt.toml.
+; See docs/CONFIGURATION.md for all settings and defaults.
 
-path: "specs"              ; Path to Tests
-suffix: ".spec.art"        ; Test file's suffix
-binary: "arturo"           ; Arturo Binary
+path: "specs"              ; Directory to search recursively for tests
+suffix: ".spec.art"        ; Filename suffix used during discovery
+binary: "arturo"           ; Arturo executable used to run test files

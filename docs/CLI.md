@@ -2,16 +2,15 @@
 
 Run `unitt` to discover `*.spec.art` files under `specs`. Pass option values as separate arguments. `unitt --help` lists all options. The runner loads Unitt before each test file. Use `unitt --version` or `unitt -v` to print its version.
 
-## Parallel runs and configuration
+See the [configuration guide](CONFIGURATION.md) for project settings, plugins, and custom reporters.
+
+## Parallel runs
 
 Unitt runs up to four test files at a time and displays their results in path order.
 Use `unitt --jobs 1` if files share state or have to run in order. Use
 `unitt --fail-fast` to stop scheduling files after the first reported failure.
 On Windows, files already running finish before Unitt reports the result.
 On other platforms, Unitt cancels active workers.
-
-Set `jobs` or `failFast` in `config.art` or `unitt.toml` to change the defaults.
-CLI options take priority over `config.art`, then `unitt.toml`.
 
 Progress updates on one line during interactive terminal runs. The final bar
 stays visible below the report. To hide it, run `unitt --no-progress` or set
