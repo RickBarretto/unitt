@@ -1,6 +1,6 @@
 ;; name: unitt
 ;; description: « Lean unit testing for Arturo
-;; version: « 4.0.0-rc.2
+;; version: « 4.0.0-rc.3
 
 import.version:0.1.0 "climax"!
 import.version:0.0.3 "progressive"!
