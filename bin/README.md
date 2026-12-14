@@ -1,4 +1,5 @@
-# Bin Directory
+Bin Directory
+=============
 
 This directory is aimed for debugging purposes.
 Put your arturo's binary here.

@@ -1,20 +1,30 @@
-# Writing tests
+Writing tests
+=============
 
-The runner loads Unitt for you. Group related cases with `describe`. Each `it` body records assertions with `expects`. `suite`, `test`, and `assert` are equivalent names.
+The runner loads Unitt for you. Group related cases with `describe`. Each `it`
+body records assertions with `expects`. `suite`, `test`, and `assert` are
+equivalent names.
 
-```arturo
+~~~~ arturo
 describe "addition" [
     it "adds two numbers" [
         expects.be: 'equal? @[4 2 + 2]
     ]
 ]
-```
+~~~~
 
-`expects` evaluates a block. Use `.be:`, `.to:` or `.with:` with a predicate and its arguments to show the expression in the report. The expected value comes first for equality diffs.
+`expects` evaluates a block. Use `.be:`, `.to:` or `.with:` with a predicate
+and its arguments to show the expression in the report. The expected value
+comes first for equality diffs.
 
-Use `it.skip` or `it.skip: condition` to skip a case. Add `.tags:` or `.category:` with a label or block of labels to select cases from the CLI. Parameterize a case with `.cases: #[args: [left right] rows: [[1 2] [3 4]]]`; each row becomes a separate case.
+Use `it.skip` or `it.skip: condition` to skip a case. Add `.tags:` or
+`.category:` with a label or block of labels to select cases from the CLI.
+Parameterize a case with `.cases: #[args: [left right] rows: [[1 2] [3 4]]]`;
+each row becomes a separate case.
 
-## Async cases
+
+Async cases
+-----------
 
 Use `it.async` or `test.async` for independent cases that wait on I/O. They run
 as Arturo cooperative tasks, so I/O-bound cases can overlap within one file;
@@ -27,7 +37,7 @@ At most eight async cases run concurrently per file by default. Use
 `.async` cases await a task returned by the body. Setup and cleanup always
 await returned tasks. Use an explicit `wait` in a synchronous case when needed.
 
-```arturo
+~~~~ arturo
 describe "two requests" [
     it.async "loads the first resource" [
         task: request.async "https://example.com/one" #[]
@@ -41,13 +51,15 @@ describe "two requests" [
         expects -> response\status = 200
     ]
 ]
-```
+~~~~
 
 Arturo copies the surrounding scope when each task starts. Treat mutable
 objects shared between cases as shared state; use distinct values and fixtures
 when cases need isolation.
 
-## Fixtures
+
+Fixtures
+--------
 
 Use `lifetime [ setup resume cleanup ]` to share a fixture across a suite
 or file. Add `.each` for a fresh fixture in each non-skipped case.
@@ -60,7 +72,7 @@ or `lifetime.scratch []` to share one. An empty block is equivalent to
 use `scratch [ ... ]`. Both default to the binding `dir`.
 `scratch.with: 'workspace` gives the block a different name.
 
-```arturo
+~~~~ arturo
 import {unitt}!
 
 describe "report files" [
@@ -83,19 +95,26 @@ describe "report files" [
 if standalone? [
     unitt\report 'full
 ]
-```
+~~~~
 
 Temporary directories are removed after cleanup, including on caught errors.
 A worker that is forcibly terminated can leave its directories behind.
 
-## Standalone scripts
 
-A test file can also run directly with Arturo. Add `import {unitt}!` at the top when running it this way. Put the report inside `standalone?` so the CLI can import the same file:
+Standalone scripts
+------------------
 
-```arturo
+A test file can also run directly with Arturo. Add `import {unitt}!` at the top
+when running it this way. Put the report inside `standalone?` so the CLI can
+import the same file:
+
+~~~~ arturo
 if standalone? [
     unitt\report 'full
 ]
-```
+~~~~
 
-Run `arturo specs/example.spec.art`. `unitt\report` finishes fixtures and exits with the result. Use `.keep` to print a snapshot and continue; it leaves file fixtures open. The modes are `'simple`, `'full`, and `'failures`; `'minimal` is an alias for `'failures`. `unitt\results` returns a snapshot without printing.
+Run `arturo specs/example.spec.art`. `unitt\report` finishes fixtures and exits
+with the result. Use `.keep` to print a snapshot and continue; it leaves file
+fixtures open. The modes are `'simple`, `'full`, and `'failures`; `'minimal` is
+an alias for `'failures`. `unitt\results` returns a snapshot without printing.

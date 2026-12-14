@@ -1,33 +1,47 @@
-# Contributing
+Contributing
+============
 
-Unitt targets Arturo 0.11. Install its package dependencies before working on the CLI.
+Unitt targets Arturo 0.11. Install its package dependencies before working on
+the CLI.
 
-```sh
+~~~~ sh
 arturo -p install climax 0.1.0
 arturo -p install progressive 0.0.3
-```
+~~~~
 
 To get experimental `unitt` on terminal for screenshots, use:
 
-```zsh
+~~~~ zsh
 % alias unitt="arturo src/app.art"
-```
+~~~~
 
-The public DSL and `unitt` namespace live in `src/unitt.art`. `src/api` contains case execution, lifecycle management, result construction, worker orchestration, terminal rendering, events, settings and watch support. `src/app.art` connects discovery, configuration, progress and the CLI to those APIs.
+The public DSL and `unitt` namespace live in `src/unitt.art`. `src/api`
+contains case execution, lifecycle management, result construction, worker
+orchestration, terminal rendering, events, settings and watch support.
+`src/app.art` connects discovery, configuration, progress and the CLI to those
+APIs.
 
-Each test file runs in a worker. The parent collects its structured result in memory and renders the ordered report. Async cases cooperate within a file; file workers run concurrently. Plugin reporters receive the assembled document in the parent. See [plugin development](docs/PLUGINS.md) for the extension contract.
+Each test file runs in a worker. The parent collects its structured result in
+memory and renders the ordered report. Async cases cooperate within a file;
+file workers run concurrently. Plugin reporters receive the assembled document
+in the parent. See [plugin development](docs/PLUGINS.md) for the extension
+contract.
 
-The `tests` directory covers the public API and runner behavior. Shell scripts exercise the CLI and worker integration; Arturo files exercise the DSL and result model. The CI workflow describes the supported platform matrix.
+The `tests` directory covers the public API and runner behavior. Shell scripts
+exercise the CLI and worker integration; Arturo files exercise the DSL and
+result model. The CI workflow describes the supported platform matrix.
 
-## Benchmarks
 
-Install [Peregrino](https://github.com/drkameleon/peregrino) with
+Benchmarks
+----------
+
+Install [Peregrino] with
 `arturo -p install peregrino 0.2.0` and make sure its executable is on your
 `PATH`. With Python 3, Arturo, and Unitt's CLI dependencies installed, run:
 
-```sh
+~~~~ sh
 python3 benchmarks/compare.py --output /tmp/unitt-benchmarks
-```
+~~~~
 
 The benchmark uses the local `v3.1.1` tag and your checkout with the same Arturo
 executable and generated test cases. It checks passing assertion counts before
@@ -54,9 +68,11 @@ in the case bodies. One workload runs 500 trivial assertions to show
 scheduling overhead. The other runs 56 cases that each compute and verify a
 checksum over 750,000 iterations. The CLI uses one file worker throughout.
 
-```sh
+~~~~ sh
 python3 benchmarks/compare.py --suite tasks --limits 2 8 14 \
   --output /tmp/unitt-tasks
-```
+~~~~
 
 `--limits` sets the concurrency bounds for cases inside one test file.
+
+[Peregrino]: https://github.com/drkameleon/peregrino
