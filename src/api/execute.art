@@ -2,7 +2,8 @@ workers: module ::
 
 import ./"result.art"!
 
-workerEntry: normalize relative "../worker.art"
+sourceWorker: normalize relative "../worker.art"
+installedWorker: join.path @[(extract.directory sys\binary) "unitt-runtime" "worker.art"]
 
 fileError: method [file :string message :string][
     #[file: file result: null code: null diagnostics: [] error: message]
@@ -70,10 +71,11 @@ startFile: method [file :string index :integer binary :string selected limit fil
     ]
     unless empty? plugins -> append 'flags "--unittPlugins:" ++ encode write.json.compact plugins null
     unless empty? selected -> append 'flags "--unittCaseId:" ++ selected
-    arguments: @[\workerEntry] ++ flags
+    workerEntry: (file? \installedWorker)? -> \installedWorker -> \sourceWorker
+    arguments: @[workerEntry] ++ flags
     launchError: try [
         switch (sys\os = 'windows) [
-            command: {cmd.exe /d /s /c ""} ++ binary ++ {" "} ++ \workerEntry ++ {" }
+            command: {cmd.exe /d /s /c ""} ++ binary ++ {" "} ++ workerEntry ++ {" }
             process: execute.async.code command ++ (join.words flags) ++ {"}
         ][
             command: "exec '" ++ (replace binary "'" {'"'"'}) ++ "'"

@@ -8,6 +8,21 @@ before each test file. Use `unitt --version` or `unitt -v` to print its version.
 See the [configuration guide](CONFIGURATION.md) for project settings, plugins,
 and custom reporters.
 
+Release archives
+----------------
+
+Download the archive for your OS and architecture from [GitHub Releases](https://github.com/RickBarretto/unitt/releases).
+Extract it and keep the `unitt-runtime` directory next to the executable.
+Unitt loads the worker from that directory and runs test files with `arturo`
+on PATH by default. To test a newly built interpreter, select it explicitly:
+
+~~~~ sh
+unitt --binary /path/to/build/arturo --output failures
+~~~~
+
+Install any worker plugins and test dependencies for the selected interpreter.
+Use the package-installed CLI if you need to load custom CLI reporters.
+
 
 Parallel runs
 -------------

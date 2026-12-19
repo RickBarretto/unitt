@@ -1,0 +1,87 @@
+name: Release binaries
+
+on:
+    release:
+        types: [published]
+    workflow_dispatch:
+        inputs:
+            release_tag:
+                description: Existing release tag to attach binaries to
+                required: true
+                type: string
+
+permissions:
+    contents: read
+
+concurrency:
+    group: release-binaries-${{ github.event.release.tag_name || inputs.release_tag }}
+
+jobs:
+    bundle:
+        runs-on: ${{ matrix.runner }}
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - {os: linux, arch: amd64, runner: ubuntu-22.04}
+                    - {os: linux, arch: arm64, runner: ubuntu-24.04-arm}
+                    - {os: macos, arch: amd64, runner: macos-15-intel}
+                    - {os: macos, arch: arm64, runner: macos-latest}
+                    - {os: windows, arch: amd64, runner: windows-latest}
+                    - {os: freebsd, arch: amd64, runner: ubuntu-latest}
+        steps:
+            - uses: actions/checkout@v4
+            - uses: arturo-lang/bundler@7cd2afdb94111ed4e7dcb83eaabab92c1551bed0 # v2
+              with:
+                token: ${{ github.token }}
+                os: ${{ matrix.os }}
+                arch: ${{ matrix.arch }}
+                from: stable
+                entry: .
+                target: unitt
+                implicit: 'true'
+            - name: Stage release files
+              shell: bash
+              env:
+                RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+              run: |
+                mkdir release
+                cp "$APPFILE" release/
+                cp -R src release/unitt-runtime
+                printf '%s\n' "${RELEASE_TAG#v}" > release-version
+            - name: Test the staged executable
+              shell: ${{ matrix.os == 'freebsd' && 'freebsd {0}' || matrix.os == 'windows' && 'msys2 {0}' || 'bash' }}
+              run: |
+                cd "$GITHUB_WORKSPACE"
+                bash tests/bundle.sh release "$(cat release-version)"
+            - name: Archive the executable and worker sources
+              shell: bash
+              working-directory: release
+              run: python -m zipfile -c "../$FILENAME.zip" "$APPFILE" unitt-runtime
+            - uses: actions/upload-artifact@v4
+              with:
+                name: ${{ env.FILENAME }}
+                path: ${{ env.FILENAME }}.zip
+                if-no-files-found: error
+
+    publish:
+        needs: bundle
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+        steps:
+            - uses: actions/download-artifact@v4
+              with:
+                merge-multiple: true
+            - name: Attach binaries to the release
+              env:
+                GH_TOKEN: ${{ github.token }}
+                GH_REPO: ${{ github.repository }}
+                RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+              run: |
+                existing=$(gh release view --json assets --jq '.assets[].name' -- "$RELEASE_TAG")
+                for asset in *.zip; do
+                    if ! grep -Fxq "$asset" <<< "$existing"; then
+                        gh release upload -- "$RELEASE_TAG" "$asset"
+                    fi
+                done
