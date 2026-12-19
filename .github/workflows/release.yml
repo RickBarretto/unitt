@@ -19,6 +19,9 @@ concurrency:
 jobs:
     bundle:
         runs-on: ${{ matrix.runner }}
+        defaults:
+            run:
+                shell: ${{ matrix.os == 'freebsd' && 'freebsd {0}' || matrix.os == 'windows' && 'msys2 {0}' || 'bash' }}
         strategy:
             fail-fast: false
             matrix:
@@ -50,7 +53,6 @@ jobs:
                 cp -R src release/unitt-runtime
                 printf '%s\n' "${RELEASE_TAG#v}" > release-version
             - name: Test the staged executable
-              shell: ${{ matrix.os == 'freebsd' && 'freebsd {0}' || matrix.os == 'windows' && 'msys2 {0}' || 'bash' }}
               run: |
                 cd "$GITHUB_WORKSPACE"
                 bash tests/bundle.sh release "$(cat release-version)"

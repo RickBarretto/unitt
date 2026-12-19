@@ -4,6 +4,14 @@ Changelog
 All notable changes to Unitt are recorded here.
 
 
+4.0.1
+-----
+
+ -  Publish native Unitt launchers with their matching worker sources.
+ -  Use `--binary` with a release launcher to run tests under a freshly built
+    Arturo interpreter.
+
+
 4.0.0
 -----
 
