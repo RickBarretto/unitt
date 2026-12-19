@@ -24,7 +24,8 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           os: linux
           arch: amd64
-          from: latest
+          # Peregrino 0.2.0 fails when handling results on Arturo 0.11.1 nightlies.
+          from: stable
       - name: Install benchmark dependencies
         run: |
           arturo -p install climax 0.1.0
