@@ -42,6 +42,8 @@ jobs:
                     - {os: freebsd, arch: arm64, runner: ubuntu-latest}
         steps:
             - uses: actions/checkout@v4
+              with:
+                ref: ${{ inputs.release_tag || github.sha }}
             - uses: arturo-lang/bundler@7cd2afdb94111ed4e7dcb83eaabab92c1551bed0 # v2
               with:
                 token: ${{ github.token }}
@@ -65,6 +67,10 @@ jobs:
                     sed -n 's/^;; version: « //p' src/app.art | tr -d '\r' > release-version
                     test -s release-version
                 fi
+            - name: Check the ARM64 executable architecture
+              if: matrix.arch == 'arm64'
+              shell: bash
+              run: file -b "release/$APPFILE" | grep -Ei 'aarch64|arm64'
             - name: Test the staged executable
               run: |
                 cd "$GITHUB_WORKSPACE"
