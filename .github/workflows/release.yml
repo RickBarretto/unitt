@@ -3,6 +3,12 @@ name: Release binaries
 on:
     release:
         types: [published]
+    pull_request:
+        paths:
+            - .github/workflows/release.yml
+            - src/**
+            - tests/bundle.sh
+            - info.art
     workflow_dispatch:
         inputs:
             release_tag:
@@ -14,7 +20,7 @@ permissions:
     contents: read
 
 concurrency:
-    group: release-binaries-${{ github.event.release.tag_name || inputs.release_tag }}
+    group: release-binaries-${{ github.event.release.tag_name || inputs.release_tag || github.ref }}
 
 jobs:
     bundle:
@@ -31,7 +37,9 @@ jobs:
                     - {os: macos, arch: amd64, runner: macos-15-intel}
                     - {os: macos, arch: arm64, runner: macos-latest}
                     - {os: windows, arch: amd64, runner: windows-latest}
+                    - {os: windows, arch: arm64, runner: windows-11-arm}
                     - {os: freebsd, arch: amd64, runner: ubuntu-latest}
+                    - {os: freebsd, arch: arm64, runner: ubuntu-latest}
         steps:
             - uses: actions/checkout@v4
             - uses: arturo-lang/bundler@7cd2afdb94111ed4e7dcb83eaabab92c1551bed0 # v2
@@ -51,7 +59,12 @@ jobs:
                 mkdir release
                 cp "$APPFILE" release/
                 cp -R src release/unitt-runtime
-                printf '%s\n' "${RELEASE_TAG#v}" > release-version
+                if [[ -n "$RELEASE_TAG" ]]; then
+                    printf '%s\n' "${RELEASE_TAG#v}" > release-version
+                else
+                    sed -n 's/^;; version: « //p' src/app.art | tr -d '\r' > release-version
+                    test -s release-version
+                fi
             - name: Test the staged executable
               run: |
                 cd "$GITHUB_WORKSPACE"
@@ -67,6 +80,7 @@ jobs:
                 if-no-files-found: error
 
     publish:
+        if: github.event_name != 'pull_request'
         needs: bundle
         runs-on: ubuntu-latest
         permissions:
