@@ -1,0 +1,42 @@
+name: Plugin compatibility
+
+on: [pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  published-plugins:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: arturo-lang/setup-arturo@v2
+        with:
+          token: ${{ github.token }}
+          os: linux
+          arch: amd64
+          from: stable
+      - uses: actions/checkout@v6
+        with:
+          repository: RickBarretto/envy.art
+          ref: b6bd9974af2bcb67c2ed30734a487445d85ed2f7
+          path: .plugin-compat/envy
+      - name: Install published plugins
+        run: |
+          arturo -p install climax 0.1.0
+          arturo -p install progressive 0.0.3
+          arturo -p install bdd 1.0.0
+          arturo -p install snapshot 1.0.0
+          arturo -p install artcism 1.0.1
+          # The package installer extracts Artcism’s shell worker without its execute bit.
+          chmod +x "$HOME/.arturo/packages/cache/artcism/1.0.1/src/worker.sh"
+          echo "$HOME/.arturo/packages/bin" >> "$GITHUB_PATH"
+      - name: Test plugins against this checkout
+        run: |
+          # Artcism imports Unitt by package name. Exercise this checkout through
+          # its pinned package slot instead of testing the released runner.
+          for package in "$HOME/.arturo/packages/cache/unitt/"*; do
+            cp -R src/. "$package/src/"
+          done
+          bash tests/plugin-compatibility.sh "$PWD/.plugin-compat/envy/src/unitt.art"
