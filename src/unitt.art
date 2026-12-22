@@ -123,6 +123,27 @@ unitt: module [
         ;; example: { unitt\declare "works" [expects -> true] #[] }
         \engine\declare _name _body _options
     ]
+    declareExamples: method.public [title table options][\engine\examples title table options]
+
+    runExample: method.public [_actual :block _expected :block :literal][
+        _actualValues: []
+        _failure: try [_actualValues: @[do _actual]]
+        _description: (express _actual) ++ " ~> " ++ (express _expected)
+        if literal? _expected [
+            \record.details: #[message: "Expected the expression to raise an error."] _description (error? _failure)
+            return ø
+        ]
+        if error? _failure -> throw _failure
+        _expectedValues: @[do _expected]
+        if or? (empty? _actualValues) (empty? _expectedValues) ->
+            throw.as: unittDeclarationError "Both example expressions must produce a value."
+        _actualValue: ((size _actualValues) = 1)? -> first _actualValues -> _actualValues
+        _expectedValue: ((size _expectedValues) = 1)? -> first _expectedValues -> _expectedValues
+        \checkExample _description _expectedValue _actualValue
+    ]
+
+    checkExample: method [description expected actual][\engine\checkExample description expected actual]
+
     expect: method.public [_expression _options][
         ;; description: « assert an expression with predicate options
         ;; returns: :nothing
@@ -205,6 +226,10 @@ export module [
         ;; returns: :nothing
         ;; example: { it.async "waits" [pause 1 expects -> true] }
         unitt\declare _expectation _action attrs
+    ]
+
+    examples: method.public [_title :string _table :block][
+        unitt\declareExamples _title _table attrs
     ]
 
     expects: method.public [_expression :block][
