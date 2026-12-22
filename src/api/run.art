@@ -248,6 +248,8 @@ active: method [][
     var 'unittCase
 ]
 
+registerMatcher: method.public [name handler :function][\checks\registerMatcher name var 'handler]
+
 expect: method.public [_expression _options][
     \checks\expect \active _expression _options
 ]

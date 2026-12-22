@@ -1,5 +1,29 @@
 checks: module ::
 
+matchers: #[]
+
+registerMatcher: method.public [name :literal :string handler :function][
+    name: to :string name
+    if or? (in? name ["be" "to" "with"]) (key? \matchers name) ->
+        throw.as: unittExtensionError ("Matcher name is reserved or already registered: " ++ name)
+    \matchers\[name]: var 'handler
+]
+
+custom: method [_collector _expression _options _name][
+    _handler: get \matchers _name
+    _values: @[do _expression]
+    unless 1 = size _values ->
+        throw.as: unittDeclarationError "A custom matcher requires exactly one value."
+    _outcome: call var '_handler @[(first _values) _options\[_name]]
+    if logical? _outcome -> _outcome: #[passed: _outcome]
+    unless and? (dictionary? _outcome) [and? (key? _outcome 'passed) (logical? _outcome\passed)] ->
+        throw.as: unittExtensionError ("Invalid result from matcher " ++ _name)
+    _details: (key? _outcome 'details)? -> _outcome\details -> #[]
+    unless dictionary? _details -> throw.as: unittExtensionError "Matcher details must be a dictionary."
+    \record _collector ("." ++ _name ++ " " ++ \display _expression) _outcome\passed _details
+]
+
+
 display: method [tokens][
     pieces: map tokens 'token [
         when [
@@ -59,6 +83,13 @@ checkValues: method.public [collector description expected actual][
 ]
 
 expect: method.public [_collector _expression _options][
+    _registered: select (keys _options) 'name -> key? \matchers name
+    unless empty? _registered [
+        unless and? (1 = size _registered) [1 = size _options] ->
+            throw.as: unittDeclarationError "Use a custom matcher without other assertion attributes."
+        \custom _collector _expression _options (first _registered)
+        return ø
+    ]
     _predicate: null
     loop ["with" "to" "be"] 'key [
         if key? _options key [

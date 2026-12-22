@@ -144,6 +144,8 @@ unitt: module [
 
     checkExample: method [description expected actual][\engine\checkExample description expected actual]
 
+    registerMatcher: method.public [name handler :function][\engine\registerMatcher name var 'handler]
+
     expect: method.public [_expression _options][
         ;; description: « assert an expression with predicate options
         ;; returns: :nothing
