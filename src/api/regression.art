@@ -1,0 +1,63 @@
+regressionMetadata: module ::
+
+resolve: method [reference settings][
+    provider: reference\provider
+    if null? provider -> provider: (key? settings 'provider)? -> settings\provider -> "github"
+    number: to :string reference\number
+    repo: settings\repository
+    pull?: reference\kind = "pr"
+    switch provider = "github" [
+        webPath: pull? ? -> "/pull/" -> "/issues/"
+        apiPath: pull? ? -> "/pulls/" -> "/issues/"
+        url: "https://github.com/" ++ repo ++ webPath ++ number
+        api: "https://api.github.com/repos/" ++ repo ++ apiPath ++ number
+    ][
+        apiPath: pull? ? -> "/merge_requests/" -> "/issues/"
+        url: "https://gitlab.com/" ++ repo ++ "/-" ++ apiPath ++ number
+        api: "https://gitlab.com/api/v4/projects/" ++ (replace repo "/" "%2F") ++ apiPath ++ number
+    ]
+    result: #[provider: provider url: url]
+    lookup?: (key? settings 'lookup)? -> settings\lookup -> true
+    if lookup? [
+        discard try [
+            response: request.timeout:2000.agent:"Unitt" api null
+            if and? (dictionary? response) [and? (key? response 'status) (response\status = 200)] [
+                payload: read.json response\body
+                loop ["title" "state"] 'field [
+                    if and? (key? payload field) [string? payload\[field]] ->
+                        result\[field]: payload\[field]
+                ]
+            ]
+        ]
+    ]
+    result
+]
+
+walk: method [tree settings cache][
+    loop tree\children 'node [
+        if node\kind = "suite" -> \walk node settings cache
+        if key? node 'regression [
+            ref: node\regression
+            key: express @[ref\provider ref\kind ref\number]
+            unless key? cache key -> cache\[key]: \resolve ref settings
+            loop cache\[key] [field value] -> ref\[field]: value
+        ]
+    ]
+]
+
+enrich: method.public [report settings][
+    unless key? settings 'repository -> return ø
+    unless and? (string? settings\repository) [match? settings\repository {/^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)+$/}] ->
+        throw.as: unittExecutionError "regression.repository must be a repository path such as owner/repo."
+    if key? settings 'provider [
+        unless in? settings\provider ["github" "gitlab"] ->
+            throw.as: unittExecutionError "regression.provider must be github or gitlab."
+    ]
+    if key? settings 'lookup [
+        unless logical? settings\lookup -> throw.as: unittExecutionError "regression.lookup must be logical."
+    ]
+    cache: #[]
+    loop report\files 'file [
+        if dictionary? file\tree -> \walk file\tree settings cache
+    ]
+]

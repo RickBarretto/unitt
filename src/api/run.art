@@ -157,6 +157,7 @@ schedule: method [_scope _description _action _options _arguments _row][
     _collector: #[kind: "case" id: _id suiteId: _scope\tree\id description: _description
         code: express.pretty _action tags: _labels attachments: #[] assertions: [] errors: [] trial?: false
         status: (_skipped?)? -> "skipped" -> "pending"]
+    if key? _options 'regression -> _collector\regression: new _options\regression
     if _unskipped? -> _collector\unskipped: true
     _fixtures: _scope\each
     switch and? _async? (not? _skipped?) [

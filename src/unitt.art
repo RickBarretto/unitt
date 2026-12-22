@@ -230,6 +230,20 @@ export module [
         unitt\declare _expectation _action attrs
     ]
 
+    regression: method.public [_title :string _body :block][
+        _options: attrs
+        _refs: select ["pr" "issue"] 'name -> key? _options name
+        _providers: select ["github" "gitlab"] 'name -> key? _options name
+        unless and? (1 = size _refs) [(size _providers) <= 1] ->
+            throw.as: unittDeclarationError "Use one .pr: or .issue: and at most one repository provider."
+        _kind: first _refs
+        _number: _options\[_kind]
+        unless and? (integer? _number) [positive? _number] ->
+            throw.as: unittDeclarationError "A regression reference must be a positive integer."
+        _options\regression: #[kind: _kind number: _number provider: first _providers]
+        unitt\declare _title _body _options
+    ]
+
     examples: method.public [_title :string _table :block][
         unitt\declareExamples _title _table attrs
     ]

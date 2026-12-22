@@ -19,6 +19,7 @@ define :Settings [
         limit :integer
         reporters :block
         plugins :block
+        regression :dictionary
     ]
 ]
 
@@ -43,6 +44,7 @@ mergeSettings: $[sources :block][
         limit: 8
         reporters: []
         plugins: []
+        regression: #[]
     ]
 
     loop sources 'source [

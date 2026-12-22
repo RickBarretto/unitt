@@ -8,6 +8,7 @@ import.version:0.0.3 "progressive"!
 import ./{api/settings}!
 import ./"api/watch.art"!
 import ./"api/result.art"!
+import ./"api/regression.art"!
 import ./"unitt.art"!
 
 ; Progressive 0.0.3 uses the obsolete pad.left option in its percentage.
@@ -126,6 +127,7 @@ _runTests: $[options :dictionary][
             ]
         ] files
         setupStage: "reporting"
+        regressionMetadata\enrich report settings\regression
         color?: all? @[terminal\tty? positive? terminal\colors not? options\["no-color?"]]
         output: unitt\render.output:mode.icons:options\icons?.color:color? settings\reporter report
     ]
