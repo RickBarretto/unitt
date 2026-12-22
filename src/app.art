@@ -41,7 +41,7 @@ _filterNames: $[value][
     unique names
 ]
 
-_runTests: $[options :dictionary][
+_runTests: $[options :dictionary pluginSettings :dictionary returnStatus? :logical][
     requestedReporter: options\reporter ?? "terminal"
     setupStage: "configuration"
     progressBar: null
@@ -111,7 +111,7 @@ _runTests: $[options :dictionary][
         ]
         progress: #[done: 0 failed: 0 total: size files]
         report: unitt\run.jobs:settings\jobs.limit:settings\limit.binary:settings\binary
-            .plugins:settings\plugins.case:selected.only:included.exclude:excluded.unskip:options\unskip?.failFast:settings\failFast.silent:settings\silent.onComplete: [
+            .plugins:settings\plugins.pluginSettings:pluginSettings.case:selected.only:included.exclude:excluded.unskip:options\unskip?.failFast:settings\failFast.silent:settings\silent.onComplete: [
             unless null? progressBar [
                 inc 'progress\done
                 if completion\failed -> inc 'progress\failed
@@ -141,6 +141,7 @@ _runTests: $[options :dictionary][
             reportError: #[stage: setupStage path: null message: setupFailure\message diagnostics: []]
             problem: model\document [] #[cancelled: 0 unstarted: 0] false @[reportError]
             print unitt\render 'json problem
+            if returnStatus? -> return 2
             panic.code:2 setupFailure\message
         ]
         if options\watch? [
@@ -151,6 +152,7 @@ _runTests: $[options :dictionary][
         ]
         message: setupFailure\message
         unless empty? footer -> message: message ++ "\n" ++ footer
+        if returnStatus? [print message return 2]
         panic.unstyled.code:2 message
     ]
     print output
@@ -164,6 +166,7 @@ _runTests: $[options :dictionary][
         unless empty? footer -> print footer
         return ø
     ]
+    if returnStatus? -> return report\exitCode
     if positive? report\exitCode [
         message: "Some tests failed!"
         if or? (report\exitCode = 2) (positive? report\summary\error + report\summary\scopeErrors) [
@@ -178,7 +181,7 @@ _runTests: $[options :dictionary][
 
 _dispatch: $[options][
     unless options\watch? [
-        _runTests options
+        _runTests options #[] false
         return ø
     ]
     if and? (not? null? options\reporter) (options\reporter <> "terminal") ->
@@ -186,7 +189,7 @@ _dispatch: $[options][
     options\reporter: "terminal"
     baseline: watcher\snapshot options
     while [true][
-        _runTests options
+        _runTests options #[] false
         baseline: watcher\changed options baseline
     ]
 ]
@@ -204,6 +207,34 @@ define :unittTemplate is :plainTemplate [
     renderTooManyArgs: method [label :string got :integer max :integer][
         panic.unstyled.code:2 "Unexpected positional arguments. Use --path to select tests."
     ]
+]
+
+_pluginRun: $[options :dictionary settings :dictionary][
+    _runTests options settings true
+]
+
+_invokePlugin: $[group name options restArgs][
+    unless empty? restArgs -> panic.unstyled.code:2 "Unexpected arguments after --."
+    groups: unitt\registeredCommands
+    handler: groups\[group]\commands\[name]\handler
+    outcome: call var 'handler @[options var '_pluginRun]
+    unless integer? outcome -> panic.unstyled.code:2 "Command handlers must return an integer exit status."
+    if outcome <> 0 -> panic.unstyled.code:outcome "Command failed."
+]
+
+_pluginDeclarations: $[groups :dictionary standard :block][
+    declarations: new []
+    loop groups [group entry][
+        children: new []
+        loop entry\commands [name commandSpec][
+            options: commandSpec\options
+            if in? 'runner options -> options: standard ++ remove options 'runner
+            body: @[first [_invokePlugin] group name first [opts] first [rest]]
+            append 'children @[(to :label name) first [command] commandSpec\description [] first [.with:] options body]
+        ]
+        append 'declarations @[(to :label group) first [group] entry\description children]
+    ]
+    declarations
 ]
 
 if standalone? ::
@@ -232,7 +263,19 @@ if standalone? ::
         to :word "no-color?" "Disable ANSI colors"
         to :word "no-progress?" "Hide file progress"
     ]
-    climax.template:'unitt [
+    startup: try [
+        commandSettings: fileSettings "config.art"
+        modules: (key? commandSettings 'commands)? -> commandSettings\commands -> []
+        unless and? (block? modules) [every? modules 'location -> string? location] ->
+            throw.as: unittExtensionError "commands must be a block of plugin paths."
+        loop modules 'plugin [
+            location: plugin
+            if and? (file? plugin) (not? absolute? plugin) -> location: join.path @[path\current plugin]
+            switch file? location [do location][import location!]
+        ]
+    ]
+    if error? startup -> panic.unstyled.code:2 startup\message
+    declarations: [
         ; Climax handles these before rendering or dispatching a command.
         if or? (in? "--version" arg) (in? "-V" arg) -> discard attr 'template
         default: command "Run Arturo tests" [] .with: cliOptions [
@@ -242,3 +285,4 @@ if standalone? ::
             _dispatch opts
         ]
     ]
+    climax.template:'unitt declarations ++ _pluginDeclarations unitt\registeredCommands cliOptions

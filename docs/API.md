@@ -118,3 +118,38 @@ Run `arturo specs/example.spec.art`. `unitt\report` finishes fixtures and exits
 with the result. Use `.keep` to print a snapshot and continue; it leaves file
 fixtures open. The modes are `'simple`, `'full`, and `'failures`; `'minimal` is
 an alias for `'failures`. `unitt\results` returns a snapshot without printing.
+
+Expression examples
+-------------------
+
+Use a standalone `examples` declaration at file scope or inside a suite.
+
+~~~~ arturo
+examples "arithmetic" [
+    [1 + 2] ~> [3]
+    [to :complex [3 3]] ~> [add 1+2i 2+1i]
+    [div 1 0] ~> throws?
+]
+~~~~
+
+Each row has its own case, fixtures, and rerun ID. Unitt reads `~>` at the
+row separator position before scheduling cases. Expressions on either side
+can use their own Arturo aliases. A bare `throws?` expects an Arturo error.
+Use `.cases:` to bind rows of arguments to a shared test body.
+
+`describe.async` makes cases in the suite asynchronous by default. Use
+`it.sync` or `describe.sync` to override it and wait for earlier async cases.
+`describe.skip` discovers cases and marks them skipped. Use `--unskip` to run
+the cases and their fixtures. Suite tags and categories carry into nested cases.
+
+Regression references
+---------------------
+
+~~~~ arturo
+regression.pr: 18 "preserves the original result" [
+    expects -> 1 + 1 = 2
+]
+~~~~
+
+Use `.issue:` for an issue reference and `.github` or `.gitlab` to override
+the configured provider. A GitLab `.pr:` points to a merge request.

@@ -1,0 +1,24 @@
+import ./{../src/unitt}!
+
+addPair: $[left right][left + right]
+alias.infix {~>} 'addPair!
+
+unitt\registerMatcher 'below $[actual limit][actual < limit]
+
+describe.async "examples and regression" [
+    examples "arithmetic" [
+        [1 ~> 2] ~> [3]
+        [div 1 0] ~> throws?
+    ]
+    regression.sync.pr: 18 "matcher" [expects.below: 5 -> 4]
+    describe.skip "skipped" [it "skips" [throw "Skipped case ran"]]
+]
+
+caught: try [examples "malformed" [[throw "Undeclared row ran"] ~> throws? [1] = [1]]]
+ensure -> error? caught
+ensure -> (2 ~> 3) = 5
+report: unitt\results
+ensure -> report\counts\passed = 3
+ensure -> report\counts\skipped = 1
+ensure -> report\counts\tests = 4
+ensure -> report\tree\children\0\children\2\regression\number = 18

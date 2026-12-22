@@ -114,3 +114,37 @@ also include `suiteId` for correlation within a file.
 | `caseStarted`       | `description`, `skipped`                         |
 | `caseFinished`      | `description`, `skipped`, `failed`, `assertions` |
 | `assertionFinished` | `description`, `expression`, `passed`            |
+
+CLI commands
+------------
+
+Add the command module to `commands` in `config.art`. Register a group,
+then register commands in that group. The options block uses the Climax
+option grammar. Include `'runner` to expose Unitt's test selection and
+reporting options.
+
+~~~~ arturo
+unitt\registerCommandGroup 'demo "Example commands"
+unitt\registerCommand 'demo 'run "Run selected tests" ['runner] $[options runTests][
+    call var 'runTests @[options #[mode: "demo"]]
+]
+~~~~
+
+Handlers receive parsed options and a runner function, and return an exit
+status. The runner takes the options and a JSON-safe settings dictionary.
+Worker plugins can read that dictionary through `unitt\pluginSettings`.
+
+Assertion matchers
+------------------
+
+~~~~ arturo
+unitt\registerMatcher 'below $[actual limit][actual < limit]
+
+it "fits the limit" [
+    expects.below: 10 -> 3 + 4
+]
+~~~~
+
+Load matcher registrations in the workers through `plugins`. A matcher
+receives the evaluated expression and the attribute value, and returns
+a logical or a dictionary with `passed` and optional `details`.

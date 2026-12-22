@@ -77,6 +77,8 @@ jobs:
                 arturo --no-color tests/tasks.art
                 bash tests/plugins.sh
                 bash tests/filters.sh
+                arturo --no-color tests/stack-features.art
+                bash tests/stack-cli.sh
 
             - name: Test installed package
               if: matrix.os == 'linux'
