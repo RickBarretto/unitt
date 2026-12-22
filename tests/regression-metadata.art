@@ -1,0 +1,30 @@
+import ./{../src/api/regression}!
+
+calls: new []
+transport: $[url][
+    append 'calls url
+    if contains? url "/issues/7" -> throw "timeout"
+    #[status: 200 body: {{ "title": "Preserve case", "state": "closed" }}]
+]
+
+reference: $[kind number provider][#[kind: "case" regression: #[kind: kind number: number provider: provider]]]
+firstCase: reference "pr" 18 null
+sameCase: reference "pr" 18 "github"
+gitlabCase: reference "pr" 18 "gitlab"
+offlineCase: reference "issue" 7 null
+tree: #[children: @[firstCase sameCase gitlabCase offlineCase]]
+report: #[files: @[#[tree: tree]]]
+settings: #[repository: "owner/repo"]
+
+regressionMetadata\enrich.transport: (var 'transport) report settings
+ensure -> (size calls) = 3
+ensure -> firstCase\regression\title = "Preserve case"
+ensure -> sameCase\regression\state = "closed"
+ensure -> (first calls) = "https://api.github.com/repos/owner/repo/pulls/18"
+ensure -> calls\1 = "https://gitlab.com/api/v4/projects/owner%2Frepo/merge_requests/18"
+ensure -> offlineCase\regression\url = "https://github.com/owner/repo/issues/7"
+ensure -> not? key? offlineCase\regression 'title
+
+settings\lookup: false
+regressionMetadata\enrich.transport: (var 'transport) report settings
+ensure -> (size calls) = 3

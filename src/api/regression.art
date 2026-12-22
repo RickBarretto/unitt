@@ -1,8 +1,9 @@
 regressionMetadata: module ::
 
-resolve: method [reference settings][
+fetch: method [url][request.timeout:2000.agent:"Unitt" url null]
+
+resolve: method [reference settings transport][
     provider: reference\provider
-    if null? provider -> provider: (key? settings 'provider)? -> settings\provider -> "github"
     number: to :string reference\number
     repo: settings\repository
     pull?: reference\kind = "pr"
@@ -20,7 +21,7 @@ resolve: method [reference settings][
     lookup?: (key? settings 'lookup)? -> settings\lookup -> true
     if lookup? [
         discard try [
-            response: request.timeout:2000.agent:"Unitt" api null
+            response: call var 'transport @[api]
             if and? (dictionary? response) [and? (key? response 'status) (response\status = 200)] [
                 payload: read.json response\body
                 loop ["title" "state"] 'field [
@@ -33,13 +34,14 @@ resolve: method [reference settings][
     result
 ]
 
-walk: method [tree settings cache][
+walk: method [tree settings cache transport][
     loop tree\children 'node [
-        if node\kind = "suite" -> \walk node settings cache
+        if node\kind = "suite" -> \walk node settings cache var 'transport
         if key? node 'regression [
             ref: node\regression
+            if null? ref\provider -> ref\provider: settings\provider
             key: express @[ref\provider ref\kind ref\number]
-            unless key? cache key -> cache\[key]: \resolve ref settings
+            unless key? cache key -> cache\[key]: \resolve ref settings var 'transport
             loop cache\[key] [field value] -> ref\[field]: value
         ]
     ]
@@ -56,8 +58,11 @@ enrich: method.public [report settings][
     if key? settings 'lookup [
         unless logical? settings\lookup -> throw.as: unittExecutionError "regression.lookup must be logical."
     ]
+    settings: new settings
+    unless key? settings 'provider -> settings\provider: "github"
+    transport: (attr 'transport) ?? get this 'fetch
     cache: #[]
     loop report\files 'file [
-        if dictionary? file\tree -> \walk file\tree settings cache
+        if dictionary? file\tree -> \walk file\tree settings cache var 'transport
     ]
 ]
