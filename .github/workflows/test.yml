@@ -78,6 +78,7 @@ jobs:
                 bash tests/plugins.sh
                 bash tests/filters.sh
                 arturo --no-color tests/stack-features.art
+                arturo --no-color tests/regression-metadata.art
                 bash tests/stack-cli.sh
 
             - name: Test installed package
