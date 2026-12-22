@@ -262,7 +262,7 @@ attach: method.public [key value append?][
 ]
 
 checkExample: method.public [description expected actual][
-    \checks\compare \active description expected actual
+    \checks\checkValues \active description expected actual
 ]
 
 record: method.public [description passed details][

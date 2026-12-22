@@ -52,7 +52,7 @@ record: method.public [collector description passed details][
     ]
 ]
 
-compare: method.public [collector description expected actual][
+checkValues: method.public [collector description expected actual][
     passed: equal? expected actual
     details: passed ? -> #[] -> \difference expected actual []
     \record collector description passed details
