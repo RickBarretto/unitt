@@ -187,6 +187,33 @@ declare: method.public [_description _action _options][
     ]
 ]
 
+examples: method.public [_title _table _options][
+    _rows: new []
+    _marker: first [~>]
+    _throws: first [throws?]
+    _index: 0
+    while [_index < size _table][
+        _number: 1 + (_index // 3)
+        unless (size _table) >= (_index + 3) ->
+            throw.as: unittDeclarationError ("Incomplete examples row " ++ to :string _number)
+        _left: _table\[_index]
+        _separator: _table\[_index + 1]
+        _right: _table\[_index + 2]
+        unless all? @[(block? _left) (_separator = _marker) (or? (block? _right) (_right = _throws))] ->
+            throw.as: unittDeclarationError ("Invalid examples row " ++ to :string _number ++ ". Expected [expression] ~> [result] or throws?.")
+        append '_rows @[@[_left _right]]
+        _index: _index + 3
+    ]
+    if empty? _rows -> throw.as: unittDeclarationError "examples requires at least one row."
+    _scope: \current
+    loop.with:'_index _rows '_row [
+        _name: _title ++ " [" ++ (to :string 1 + _index) ++ "]"
+        _expected: (block? _row\1)? -> _row\1 -> 'throws?
+        _action: @[first [unitt\runExample] _row\0 _expected]
+        \schedule _scope _name _action _options [] []
+    ]
+]
+
 lifetime: method.public.inline [_declaration _options][
     if set? 'unittCase -> throw.as: unittDeclarationError "Declare lifetime at file or suite scope."
     \register _declaration \current
@@ -232,6 +259,10 @@ attach: method.public [key value append?][
         if key? target\attachments key -> value: target\attachments\[key] ++ value
     ]
     target\attachments\[key]: new value
+]
+
+checkExample: method.public [description expected actual][
+    \checks\compare \active description expected actual
 ]
 
 record: method.public [description passed details][
