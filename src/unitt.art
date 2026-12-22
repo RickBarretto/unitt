@@ -234,7 +234,7 @@ export module [
         _options: attrs
         _refs: select ["pr" "issue"] 'name -> key? _options name
         _providers: select ["github" "gitlab"] 'name -> key? _options name
-        unless and? (1 = size _refs) [(size _providers) <= 1] ->
+        unless and? (1 = size _refs) [(size _providers) =< 1] ->
             throw.as: unittDeclarationError "Use one .pr: or .issue: and at most one repository provider."
         _kind: first _refs
         _number: _options\[_kind]
