@@ -60,7 +60,7 @@ finishFile: method [file :string prefix :string process selected][
       error: failure]
 ]
 
-startFile: method [file :string index :integer binary :string selected limit filters plugins][
+startFile: method [file :string index :integer binary :string selected limit filters plugins pluginSettings][
     token: join.with: "-" @[random 100000000 999999999 random 100000000 999999999]
     prefix: "unitt-v1:" ++ token ++ ":"
     process: null
@@ -71,6 +71,8 @@ startFile: method [file :string index :integer binary :string selected limit fil
     ]
     unless empty? plugins -> append 'flags "--unittPlugins:" ++ encode write.json.compact plugins null
     unless empty? selected -> append 'flags "--unittCaseId:" ++ selected
+    unless empty? pluginSettings ->
+        append 'flags "--unittPluginSettings:" ++ encode write.json.compact pluginSettings null
     workerEntry: (file? \installedWorker)? -> \installedWorker -> \sourceWorker
     arguments: @[workerEntry] ++ flags
     launchError: try [
@@ -110,7 +112,7 @@ notify: method [callback outcome running][
     failing
 ]
 
-executeAll: method [tests binary jobs failFast selected limit filters plugins onComplete][
+executeAll: method [tests binary jobs failFast selected limit filters plugins pluginSettings onComplete][
     next: 0
     active: []
     count: size tests
@@ -119,7 +121,7 @@ executeAll: method [tests binary jobs failFast selected limit filters plugins on
 
     while [or? (next < count) (not? empty? active)][
         while [and? (next < count) ((size active) < jobs)][
-            active: active ++ @[\startFile tests\[next] next binary selected limit filters plugins]
+            active: active ++ @[\startFile tests\[next] next binary selected limit filters plugins pluginSettings]
             inc 'next
         ]
 
@@ -186,7 +188,7 @@ run: method.public [tests options][
     unless and? (block? plugins) [every? plugins 'plugin -> and? (string? plugin) [not? empty? strip plugin]] [
         throw.as: unittExecutionError "plugins must be a block of nonempty strings."
     ]
-    execution: \executeAll tests options\binary jobs options\failFast selected limit filters plugins options\onComplete
+    execution: \executeAll tests options\binary jobs options\failFast selected limit filters plugins options\pluginSettings options\onComplete
     files: new []
     problems: new []
     loop execution\outcomes 'outcome [

@@ -100,3 +100,15 @@ Settings reference
 | `reporter`  | `"terminal"`  | Report format. Use `"terminal"`, `"json"`, or a registered reporter name. Watch mode uses the terminal reporter. |
 | `reporters` | `[]`          | Block of reporter modules to import in the CLI process.                                                          |
 | `plugins`   | `[]`          | Block of plugin module strings to import in each worker before running its spec.                                 |
+
+Command plugins and regression references
+-----------------------------------------
+
+~~~~ arturo
+commands: ["./plugins/commands.art"]
+regression: #[provider: "github" repository: "owner/repo" lookup: true]
+~~~~
+
+Command plugins run in the CLI process before argument parsing. Configure
+worker extensions in `plugins`. Set `lookup: false` to keep regression links
+without requesting titles and states from the hosting platform.

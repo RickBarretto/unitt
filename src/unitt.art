@@ -10,6 +10,31 @@ unitt: module [
     import ./"api/result.art"!
     import ./"api/terminal.art"!
 
+    commandGroups: #[]
+    registeredCommands: method.public [][\commandGroups]
+
+    registerCommandGroup: method.public [name :literal :string description :string][
+        name: to :string name
+        unless and? (match? name {/^[a-z][a-z0-9-]*$/}) [not? in? name ["default" "help" "version"]] ->
+            throw.as: unittExtensionError ("Invalid or reserved command group: " ++ name)
+        if key? \commandGroups name -> throw.as: unittExtensionError ("Duplicate command group: " ++ name)
+        \commandGroups\[name]: #[description: description commands: #[]]
+    ]
+
+    registerCommand: method.public [group :literal :string name :literal :string description :string options :block handler :function][
+        name: to :string name
+        unless key? \commandGroups group -> throw.as: unittExtensionError ("Unknown command group: " ++ to :string group)
+        unless and? (match? name {/^[a-z][a-z0-9-]*$/}) [not? in? name ["default" "help" "version"]] ->
+            throw.as: unittExtensionError ("Invalid or reserved subcommand: " ++ name)
+        commands: \commandGroups\[group]\commands
+        if key? commands name -> throw.as: unittExtensionError ("Duplicate subcommand: " ++ name)
+        commands\[name]: #[description: description options: options handler: var 'handler]
+    ]
+
+    pluginSettings: method.public [][
+        (key? args 'unittPluginSettings)? -> read.json decode to :string args\unittPluginSettings -> #[]
+    ]
+
     formats: #[]
     registerReporter: method.public [name :literal :string formatter :function][
         ;; description: « add a renderer accepting a report dictionary and display options
@@ -70,7 +95,7 @@ unitt: module [
         ;; returns: :dictionary
         ;; example: { report: unitt\run.jobs: 1 "tests/math.art" }
         options: attrs
-        defaults: #[jobs: 4 limit: 8 binary: sys\binary failFast: false silent: false case: "" only: [] exclude: [] unskip: false plugins: [] onComplete: []]
+        defaults: #[jobs: 4 limit: 8 binary: sys\binary failFast: false silent: false case: "" only: [] exclude: [] unskip: false plugins: [] pluginSettings: #[] onComplete: []]
         loop options [key value] -> set defaults key value
         \workers\run ((string? files)? -> @[files] -> files) defaults
     ]

@@ -17,6 +17,7 @@ define :Settings [
         reporter :string
         progress :logical
         limit :integer
+        commands :block
         reporters :block
         plugins :block
         regression :dictionary
@@ -42,6 +43,7 @@ mergeSettings: $[sources :block][
         reporter: "terminal"
         progress: true
         limit: 8
+        commands: []
         reporters: []
         plugins: []
         regression: #[]
