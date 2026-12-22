@@ -24,13 +24,24 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           os: linux
           arch: amd64
-          # Peregrino 0.2.0 fails when handling results on Arturo 0.11.1 nightlies.
           from: stable
       - name: Install benchmark dependencies
         run: |
           arturo -p install climax 0.1.0
           arturo -p install progressive 0.0.3
           arturo -p install peregrino 0.2.0
+          # Peregrino 0.2.0 can leave a value on the stack after a successful
+          # benchmark. Discard those values so its error handler sees null.
+          python3 - <<'PYTHON'
+          from pathlib import Path
+
+          cli = Path.home() / ".arturo/packages/cache/peregrino/0.2.0/src/cli.art"
+          source = cli.read_text()
+          invocation = r"    pr\benchmark optRun"
+          if source.count(invocation) != 1:
+              raise SystemExit("Unexpected Peregrino benchmark invocation")
+          cli.write_text(source.replace(invocation, r"    discard @[pr\benchmark optRun]"))
+          PYTHON
           echo "$HOME/.arturo/packages/bin" >> "$GITHUB_PATH"
       - name: Run Peregrino comparison
         run: python3 benchmarks/compare.py --output "$RUNNER_TEMP/unitt-benchmarks"
