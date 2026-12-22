@@ -113,8 +113,10 @@ unitt: module [
         ;; description: « group declarations under a suite
         ;; returns: :nothing
         ;; example: { unitt\describe "math" [it "works" [expects -> true]] }
-        \engine\describe _name _body
+        \engine\describe _name _body attrs
     ]
+    describeWith: method.public [name body options][\engine\describe name body options]
+
     declare: method.public [_name _body _options][
         ;; description: « declare a case using the options dictionary for it
         ;; returns: :nothing
@@ -188,7 +190,7 @@ export module [
         ;; description: « group related tests in a suite
         ;; returns: :nothing
         ;; example: { describe "math" [it "adds" [expects -> 2 = 1 + 1]] }
-        unitt\describe _description _actions
+        unitt\describeWith _description _actions attrs
     ]
 
     it: method.public [_expectation :string _action :block][

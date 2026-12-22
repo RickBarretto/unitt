@@ -13,6 +13,9 @@ frame: method [name parent id][
     scope: \life\frame name
     scope\pending: []
     scope\ordinal: 0
+    scope\async: false
+    scope\skip: false
+    scope\labels: []
     scope\each: (null? parent)? -> [] -> new parent\each
     scope\tree: #[kind: "suite" id: id description: name children: [] errors: []]
     scope
@@ -46,11 +49,28 @@ drain: method [scope][
     ]
 ]
 
-describe: method.public [_description _actions][
+asyncMode: method [options inherited][
+    loop ["async" "sync" "skip"] 'name [
+        if key? options name [
+            unless logical? options\[name] ->
+                throw.as: unittDeclarationError ("." ++ name ++ " expects a logical value.")
+        ]
+    ]
+    async?: (key? options 'async)? -> options\async -> false
+    sync?: (key? options 'sync)? -> options\sync -> false
+    if and? async? sync? -> throw.as: unittDeclarationError ".async and .sync cannot both be enabled."
+    if sync? -> return false
+    (key? options 'async)? -> options\async -> inherited
+]
+
+describe: method.public [_description _actions _options][
     _parent: \current
     \drain _parent
     _id: \nextId _parent _description
     unittSuiteFrame: \frame _description _parent _id
+    unittSuiteFrame\async: \asyncMode _options _parent\async
+    unittSuiteFrame\skip: or? _parent\skip ((key? _options 'skip)? -> _options\skip -> false)
+    unittSuiteFrame\labels: unique (_parent\labels ++ \labels _options)
     _parent\tree\children: _parent\tree\children ++ @[unittSuiteFrame\tree]
     emit.with: #[event: "suiteStarted" id: _id description: _description] unittEvent
     failure: try [do _actions]
@@ -127,13 +147,13 @@ labels: method [options][
 schedule: method [_scope _description _action _options _arguments _row][
     _id: \nextId _scope _description
     if and? (not? empty? \selected) (_id <> \selected) -> return ø
-    _labels: \labels _options
+    _labels: unique (_scope\labels ++ \labels _options)
     if and? (not? empty? \selection\only) [not? some? _labels 'label -> in? label \selection\only] -> return ø
     if some? _labels 'label -> in? label \selection\exclude -> return ø
-    _skipped?: (key? _options 'skip)? -> (_options\skip ?? false) -> false
+    _skipped?: or? _scope\skip ((key? _options 'skip)? -> _options\skip -> false)
     _unskipped?: and? _skipped? \selection\unskip
     if \selection\unskip -> _skipped?: false
-    _async?: (key? _options 'async)? -> (_options\async ?? false) -> false
+    _async?: \asyncMode _options _scope\async
     _collector: #[kind: "case" id: _id suiteId: _scope\tree\id description: _description
         code: express.pretty _action tags: _labels attachments: #[] assertions: [] errors: [] trial?: false
         status: (_skipped?)? -> "skipped" -> "pending"]
@@ -179,6 +199,7 @@ register: method.inline [_body _owner _each _binding][
 ]
 
 install: method.inline [_owner _each _fixture][
+    if and? (not? _each) [and? (get _owner 'skip) (not? \selection\unskip)] -> return ø
     unless and? (null? _fixture\binding) (empty? _fixture\setup) [
         switch _each [
             _owner\each: _owner\each ++ @[_fixture]
