@@ -21,7 +21,7 @@ resolve: method [reference settings transport][
     lookup?: (key? settings 'lookup)? -> settings\lookup -> true
     if lookup? [
         discard try [
-            response: call var 'transport @[api]
+            response: (null? transport)? -> \fetch api -> call var 'transport @[api]
             if and? (dictionary? response) [and? (key? response 'status) (response\status = 200)] [
                 payload: read.json response\body
                 loop ["title" "state"] 'field [
@@ -60,7 +60,7 @@ enrich: method.public [report settings][
     ]
     settings: new settings
     unless key? settings 'provider -> settings\provider: "github"
-    transport: (attr 'transport) ?? get this 'fetch
+    transport: attr 'transport
     cache: #[]
     loop report\files 'file [
         if dictionary? file\tree -> \walk file\tree settings cache var 'transport
