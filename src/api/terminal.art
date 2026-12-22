@@ -25,6 +25,14 @@ terminalView: module [
                     if or? (mode <> "failures") (in? node\status ["failed" "error"]) [
                         tag: \status node\status icons? color?
                         append 'lines margin ++ tag ++ node\description
+                        if key? node 'regression [
+                            reference: node\regression
+                            text: reference\kind ++ " #" ++ to :string reference\number
+                            if key? reference 'url -> text: text ++ " " ++ reference\url
+                            if key? reference 'title -> text: text ++ " " ++ reference\title
+                            if key? reference 'state -> text: text ++ " (" ++ reference\state ++ ")"
+                            append 'lines margin ++ "  " ++ text
+                        ]
                         loop node\assertions 'assertion [
                             passed?: assertion\passed
                             if or? (mode = "full") (not? passed?) [
