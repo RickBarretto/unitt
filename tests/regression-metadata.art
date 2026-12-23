@@ -28,3 +28,27 @@ ensure -> not? key? offlineCase\regression 'title
 settings\lookup: false
 regressionMetadata\enrich.transport: (var 'transport) report settings
 ensure -> (size calls) = 3
+
+import ./{../src/unitt}!
+
+regression.pr: 18 "GitHub pull request" [expects -> true]
+regression.gitlab.pr: 18 "GitLab merge request" [expects -> true]
+regression.gitlab.issue: 7 "GitLab issue" [expects -> true]
+
+badNumber: try [regression.pr: 0 "invalid" [throw "Invalid case ran."]]
+ambiguousReference: try [regression.pr: 1 .issue: 2 "ambiguous" [throw "Invalid case ran."]]
+ambiguousProvider: try [regression.github.gitlab.pr: 1 "ambiguous provider" [throw "Invalid case ran."]]
+ensure -> error? badNumber
+ensure -> error? ambiguousReference
+ensure -> error? ambiguousProvider
+
+declared: unitt\results
+ensure -> declared\counts\passed = 3
+ensure -> (size declared\tree\children) = 3
+linked: #[files: @[#[tree: declared\tree]]]
+regressionMetadata\enrich linked #[]
+ensure -> not? key? declared\tree\children\0\regression 'url
+regressionMetadata\enrich linked #[repository: "owner/repo" lookup: false]
+ensure -> declared\tree\children\0\regression\url = "https://github.com/owner/repo/pull/18"
+ensure -> declared\tree\children\1\regression\url = "https://gitlab.com/owner/repo/-/merge_requests/18"
+ensure -> declared\tree\children\2\regression\url = "https://gitlab.com/owner/repo/-/issues/7"
