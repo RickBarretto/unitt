@@ -163,6 +163,7 @@ jobs:
             - uses: actions/download-artifact@v4
               with:
                 merge-multiple: true
+                path: release-assets
             - name: Attach binaries to the release
               env:
                 GH_TOKEN: ${{ github.token }}
@@ -172,7 +173,11 @@ jobs:
               run: |
                 set -euo pipefail
                 if ! gh release view -- "$RELEASE_TAG" >/dev/null 2>&1; then
-                    gh release create --verify-tag --generate-notes -- "$RELEASE_TAG" *.zip
+                    flags=()
+                    if [[ "$RELEASE_TAG" == *-* ]]; then
+                        flags+=(--prerelease)
+                    fi
+                    gh release create --verify-tag --generate-notes --title "Unitt $RELEASE_TAG" "${flags[@]}" -- "$RELEASE_TAG" *.zip
                     exit 0
                 fi
                 existing=$(gh release view --json assets --jq '.assets[].name' -- "$RELEASE_TAG")

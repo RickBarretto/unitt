@@ -4,6 +4,25 @@ Changelog
 All notable changes to Unitt are recorded here.
 
 
+4.1.0-rc.1
+----------
+
+### Added
+
+ -  Suite-wide async, sync, skip, tags, and categories, with case-level
+    scheduling overrides.
+ -  Standalone `examples` tables with a `~>` return marker and `throws?` rows.
+ -  `regression` references and optional metadata lookup for GitHub and GitLab.
+ -  Plugin-defined assertion matchers and namespaced CLI commands.
+ -  Compatibility checks for Artcism, BDD, Snapshot, and envy.
+ -  Windows ARM64 and FreeBSD ARM64 release bundles.
+
+### Changed
+
+ -  Build and publish release bundles on version-tag pushes. Use pinned
+    prebuilt tools on Intel macOS and cache prepared FreeBSD environments.
+
+
 4.0.1
 -----
 
