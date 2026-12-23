@@ -1,26 +1,14 @@
 name: Release binaries
 
 on:
-    release:
-        types: [published]
-    pull_request:
-        paths:
-            - .github/workflows/release.yml
-            - src/**
-            - tests/bundle.sh
-            - info.art
-    workflow_dispatch:
-        inputs:
-            release_tag:
-                description: Existing release tag to attach binaries to
-                required: true
-                type: string
+    push:
+        tags: ['v*']
 
 permissions:
     contents: read
 
 concurrency:
-    group: release-binaries-${{ github.event.release.tag_name || inputs.release_tag || github.ref }}
+    group: release-binaries-${{ github.ref }}
 
 jobs:
     bundle:
@@ -38,13 +26,101 @@ jobs:
                     - {os: macos, arch: arm64, runner: macos-latest}
                     - {os: windows, arch: amd64, runner: windows-latest}
                     - {os: windows, arch: arm64, runner: windows-11-arm}
-                    - {os: freebsd, arch: amd64, runner: ubuntu-latest}
-                    - {os: freebsd, arch: arm64, runner: ubuntu-latest}
+                    - {os: freebsd, arch: amd64, runner: ubuntu-latest, arturo_sha256: 3137bf6e883042ca81b9e81a741720ddcc687c3dfd2c55841e5447ca83b9f31b}
+                    - {os: freebsd, arch: arm64, runner: ubuntu-latest, arturo_sha256: e635c9d902f7e8e018c6b159c20b47cf75492c1252ed77dba7571f84b399210d}
         steps:
             - uses: actions/checkout@v4
               with:
-                ref: ${{ inputs.release_tag || github.sha }}
-            - uses: arturo-lang/bundler@7cd2afdb94111ed4e7dcb83eaabab92c1551bed0 # v2
+                ref: ${{ github.sha }}
+            - name: Cache Intel macOS build tools
+              if: matrix.os == 'macos' && matrix.arch == 'amd64'
+              id: intel-tools
+              uses: actions/cache@v4
+              with:
+                path: ${{ runner.temp }}/unitt-tools
+                key: unitt-intel-arturo-0.11.1-nim-2.4.2-v1
+            - name: Install pinned Intel macOS build tools
+              if: matrix.os == 'macos' && matrix.arch == 'amd64' && steps.intel-tools.outputs.cache-hit != 'true'
+              shell: bash
+              run: |
+                set -euo pipefail
+                tools="$RUNNER_TEMP/unitt-tools"
+                mkdir -p "$tools/arturo" "$tools/nim"
+                cd "$RUNNER_TEMP"
+                curl --fail --location --retry 3 -o arturo.zip \
+                    https://github.com/arturo-lang/arturo/releases/download/v0.11.1/arturo-0.11.1-macos-amd64.zip
+                curl --fail --location --retry 3 -o nim.tar.xz \
+                    https://github.com/drkameleon/nim-prebuilts/releases/download/v2.4.2/nim-2.4.2-macosx_x64.tar.xz
+                shasum -a 256 -c <<'CHECKSUMS'
+                ef87a0bfd08783ea73765e90a6b0dbbb482123bf5116eb6278e086f1c2c9ea3d  arturo.zip
+                8d1b06d8cf25a8da2fa2a0503ddad676113fe21c0df81163195f96e106ec7ddc  nim.tar.xz
+                CHECKSUMS
+                unzip -q arturo.zip -d "$tools/arturo"
+                tar -xf nim.tar.xz -C "$tools/nim" --strip-components=1
+                chmod +x "$tools/arturo/arturo"
+            - name: Restore an exact-input bundle
+              if: matrix.os == 'freebsd' || (matrix.os == 'macos' && matrix.arch == 'amd64')
+              id: cached-bundle
+              uses: actions/cache@v4
+              with:
+                path: unitt
+                key: unitt-bundle-${{ matrix.os }}-${{ matrix.arch }}-${{ hashFiles('src/**', 'info.art', '.github/workflows/release.yml') }}
+            - name: Build Intel macOS bundle
+              if: matrix.os == 'macos' && matrix.arch == 'amd64'
+              shell: bash
+              env:
+                BUNDLE_CACHED: ${{ steps.cached-bundle.outputs.cache-hit }}
+              run: |
+                set -euo pipefail
+                export PATH="$RUNNER_TEMP/unitt-tools/arturo:$RUNNER_TEMP/unitt-tools/nim/bin:$PATH"
+                printf '%s\n' "$RUNNER_TEMP/unitt-tools/arturo" >> "$GITHUB_PATH"
+                if [[ "$BUNDLE_CACHED" != true ]]; then
+                    arturo --bundle --implicit --as:unitt .
+                fi
+                chmod +x unitt
+                file -b unitt | grep -E 'x86_64'
+                echo "APPFILE=unitt" >> "$GITHUB_ENV"
+                echo "FILENAME=unitt-macos-amd64" >> "$GITHUB_ENV"
+            - name: Prepare FreeBSD VM and build bundle
+              if: matrix.os == 'freebsd'
+              uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915
+              env:
+                BUNDLE_CACHED: ${{ steps.cached-bundle.outputs.cache-hit }}
+              with:
+                arch: ${{ matrix.arch == 'arm64' && 'aarch64' || 'x86_64' }}
+                usesh: true
+                sync: rsync
+                copyback: true
+                cache-after-prepare: true
+                envs: BUNDLE_CACHED
+                prepare: |
+                  set -eu
+                  pkg install -y bash ca_root_nss curl git nim zip
+                  curl --fail --location --retry 3 -o /tmp/arturo.zip \
+                      https://github.com/arturo-lang/arturo/releases/download/v0.11.1/arturo-0.11.1-freebsd-${{ matrix.arch }}.zip
+                  test "$(sha256 -q /tmp/arturo.zip)" = "${{ matrix.arturo_sha256 }}"
+                  unzip -q /tmp/arturo.zip -d /usr/local/bin
+                  chmod +x /usr/local/bin/arturo
+                  rm /tmp/arturo.zip
+                run: |
+                  set -eu
+                  cd "$GITHUB_WORKSPACE"
+                  export PATH="/usr/local/nim/bin:$PATH"
+                  if [ "${BUNDLE_CACHED:-}" != true ]; then
+                      arturo --bundle --implicit --as:unitt .
+                  fi
+                  chmod +x unitt
+            - name: Stage FreeBSD build metadata
+              if: matrix.os == 'freebsd'
+              shell: bash
+              env:
+                ARCH: ${{ matrix.arch }}
+              run: |
+                test -x unitt
+                echo "APPFILE=unitt" >> "$GITHUB_ENV"
+                echo "FILENAME=unitt-freebsd-$ARCH" >> "$GITHUB_ENV"
+            - if: matrix.os != 'freebsd' && (matrix.os != 'macos' || matrix.arch != 'amd64')
+              uses: arturo-lang/bundler@7cd2afdb94111ed4e7dcb83eaabab92c1551bed0 # v2
               with:
                 token: ${{ github.token }}
                 os: ${{ matrix.os }}
@@ -55,18 +131,11 @@ jobs:
                 implicit: 'true'
             - name: Stage release files
               shell: bash
-              env:
-                RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
               run: |
                 mkdir release
                 cp "$APPFILE" release/
                 cp -R src release/unitt-runtime
-                if [[ -n "$RELEASE_TAG" ]]; then
-                    printf '%s\n' "${RELEASE_TAG#v}" > release-version
-                else
-                    sed -n 's/^;; version: « //p' src/app.art | tr -d '\r' > release-version
-                    test -s release-version
-                fi
+                printf '%s\n' "${GITHUB_REF_NAME#v}" > release-version
             - name: Check the ARM64 executable architecture
               if: matrix.arch == 'arm64'
               shell: bash
@@ -86,7 +155,6 @@ jobs:
                 if-no-files-found: error
 
     publish:
-        if: github.event_name != 'pull_request'
         needs: bundle
         runs-on: ubuntu-latest
         permissions:
@@ -99,8 +167,14 @@ jobs:
               env:
                 GH_TOKEN: ${{ github.token }}
                 GH_REPO: ${{ github.repository }}
-                RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+                RELEASE_TAG: ${{ github.ref_name }}
+              working-directory: release-assets
               run: |
+                set -euo pipefail
+                if ! gh release view -- "$RELEASE_TAG" >/dev/null 2>&1; then
+                    gh release create --verify-tag --generate-notes -- "$RELEASE_TAG" *.zip
+                    exit 0
+                fi
                 existing=$(gh release view --json assets --jq '.assets[].name' -- "$RELEASE_TAG")
                 for asset in *.zip; do
                     if ! grep -Fxq "$asset" <<< "$existing"; then
