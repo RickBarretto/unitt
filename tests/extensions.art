@@ -63,3 +63,33 @@ problem: try [unitt\render 'missing snapshot]
 ensure -> problem\kind = unittExtensionError
 problem: try [unitt\run []]
 ensure -> problem\kind = unittExecutionError
+
+below: $[value limit][value < limit]
+unitt\registerMatcher 'below var 'below
+unitt\registerMatcher 'same $[actual expected][
+    #[passed: actual = expected details: #[message: "Values differ."]]
+]
+
+duplicateMatcher: try [unitt\registerMatcher "below" var 'below]
+reservedMatcher: try [unitt\registerMatcher 'be var 'below]
+ensure -> error? duplicateMatcher
+ensure -> error? reservedMatcher
+ensure -> contains? duplicateMatcher\message "already registered"
+ensure -> contains? reservedMatcher\message "reserved"
+
+matcherState: #[evaluations: 0]
+matcherValue: $[][inc 'matcherState\evaluations 3]
+describe "registered matchers" [
+    it "records a passing assertion" [expects.below: 5 -> matcherValue]
+    it "keeps custom failure details" [assert.same: 2 -> 3]
+    it "rejects two custom matchers" [expects.below: 5 .same: 3 -> 3]
+    it "rejects mixing a custom matcher with a built-in" [expects.below: 5 .be: 'equal? -> 3]
+]
+matcherReport: unitt\results
+matcherSuite: first select matcherReport\tree\children 'node -> node\description = "registered matchers"
+cases: matcherSuite\children
+ensure -> (map cases 'row -> row\status) = ["passed" "failed" "error" "error"]
+ensure -> matcherState\evaluations = 1
+ensure -> cases\1\assertions\0\details\message = "Values differ."
+ensure -> empty? cases\2\assertions
+ensure -> empty? cases\3\assertions
