@@ -69,3 +69,47 @@ ensure -> (map standaloneCases 'example -> example\description) = [
     "runs async rows [1]" "runs async rows [2]"
     "skips rows [1]" "skips rows [2]"
 ]
+
+exampleState: #[left: 0 right: 0]
+leftValue: $[value][inc 'exampleState\left value]
+rightValue: $[value][inc 'exampleState\right value]
+
+examples "literal return marker" [
+    [leftValue 2] ~> [rightValue 2]
+    [to :complex [3 3]] ~> [add (to :complex [1 2]) to :complex [2 1]]
+    [div 1 0] ~> throws?
+]
+
+sumPair: $[left right][left + right]
+alias.infix {~>} 'sumPair!
+examples "user alias on both sides" [
+    [1 ~> 2] ~> [2 ~> 1]
+]
+ensure -> (2 ~> 3) = 5
+
+multiplyPair: $[left right][left * right]
+alias.infix {~>} 'multiplyPair!
+examples "user can replace the alias" [
+    [2 ~> 3] ~> [6]
+]
+ensure -> (2 ~> 3) = 6
+
+invalidExamples: try [
+    examples "invalid table" [
+        [leftValue 7] ~> [rightValue 7]
+        [1] => [1]
+    ]
+]
+ensure -> error? invalidExamples
+ensure -> contains? invalidExamples\message "row 2"
+ensure -> exampleState\left = 1
+ensure -> exampleState\right = 1
+
+exampleResults: unitt\results
+rows: select exampleResults\tree\children 'node -> contains? [
+    "literal return marker [1]" "literal return marker [2]" "literal return marker [3]"
+    "user alias on both sides [1]" "user can replace the alias [1]"
+] node\description
+ensure -> (size rows) = 5
+ensure -> every? rows 'row -> and? (row\status = "passed") [1 = size row\assertions]
+ensure -> (size unique map rows 'row -> row\id) = 5

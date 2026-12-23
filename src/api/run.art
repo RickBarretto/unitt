@@ -193,14 +193,14 @@ examples: method.public [_title _table _options][
     _throws: first [throws?]
     _index: 0
     while [_index < size _table][
-        _number: 1 + (_index // 3)
+        _number: 1 + div _index 3
         unless (size _table) >= (_index + 3) ->
             throw.as: unittDeclarationError ("Incomplete examples row " ++ to :string _number)
         _left: _table\[_index]
         _separator: _table\[_index + 1]
         _right: _table\[_index + 2]
         unless all? @[(block? _left) (_separator = _marker) (or? (block? _right) (_right = _throws))] ->
-            throw.as: unittDeclarationError ("Invalid examples row " ++ to :string _number ++ ". Expected [expression] ~> [result] or throws?.")
+            throw.as: unittDeclarationError ("Invalid examples row " ++ (to :string _number) ++ ". Expected [expression] ~> [result] or throws?.")
         append '_rows @[@[_left _right]]
         _index: _index + 3
     ]
