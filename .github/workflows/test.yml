@@ -73,6 +73,7 @@ jobs:
                 arturo --no-color tests/events.art
                 arturo --no-color tests/extensions.art
                 arturo --no-color tests/diagnostics.art
+                arturo --no-color tests/regression-metadata.art
                 arturo --no-color tests/tasks.art
                 bash tests/plugins.sh
                 bash tests/filters.sh
