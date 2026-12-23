@@ -15,3 +15,35 @@ cases: result\tree\children\0\children
 ensure -> cases\0\status = "passed"
 ensure -> cases\1\status = "error"
 ensure -> cases\1\errors = ["awaited"]
+
+describe.async "inherited task handling" [
+    it "awaits an inherited async task" [
+        do.async [pause 1 throw "inherited task failure"]
+    ]
+
+    it.sync "does not await an explicitly synchronous task" [
+        expects -> true
+        do.async [pause 1 throw "ignored case task"]
+    ]
+
+    describe.sync "synchronous suite override" [
+        it "does not await a task inherited from the synchronous suite" [
+            expects -> true
+            do.async [pause 1 throw "ignored suite task"]
+        ]
+
+        it.async "can opt back into awaiting a task" [
+            do.async [pause 1 throw "explicit task failure"]
+        ]
+    ]
+]
+
+scheduled: unitt\results
+cases: scheduled\tree\children\1\children
+ensure -> cases\0\status = "error"
+ensure -> cases\0\errors = ["inherited task failure"]
+ensure -> cases\1\status = "passed"
+nestedCases: cases\2\children
+ensure -> nestedCases\0\status = "passed"
+ensure -> nestedCases\1\status = "error"
+ensure -> nestedCases\1\errors = ["explicit task failure"]

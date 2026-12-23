@@ -51,3 +51,30 @@ ensure -> result\summary\failed = 0
 longCase: first (select result\specs\0\tests 'test -> test\description = "long case")
 ensure -> longCase\assertions\0\expression = "101 = 101"
 ensure -> longCase\assertions\0\passed? = true
+
+coordination: #[started: false released: false finished: false]
+describe.async "suite scheduling defaults" [
+    it "starts before its sibling and waits for it" [
+        coordination\started: true
+        loop 100 'attempt [
+            if coordination\released -> break
+            pause 1
+        ]
+        expects -> coordination\released
+        coordination\finished: true
+    ]
+
+    it "can release the earlier case" [
+        expects -> coordination\started
+        expects -> not? coordination\finished
+        coordination\released: true
+    ]
+
+    it.sync "drains the inherited tasks before running" [
+        expects -> coordination\finished
+    ]
+]
+
+scheduled: unitt\results
+suiteTree: first select scheduled\tree\children 'node -> node\description = "suite scheduling defaults"
+ensure -> (map suiteTree\children 'node -> node\status) = ["passed" "passed" "passed"]
