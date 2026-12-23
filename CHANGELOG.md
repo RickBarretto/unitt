@@ -4,8 +4,8 @@ Changelog
 All notable changes to Unitt are recorded here.
 
 
-4.1.0-rc.1
-----------
+4.1.0
+-----
 
 ### Added
 
