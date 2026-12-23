@@ -38,3 +38,44 @@ arturo --no-color -e '
 status=0
 arturo --no-color "$app" --file one.spec.art > plain.out 2>&1 || status=$?
 test "$status" -eq 1
+
+cat >> config.art <<'ART'
+commands: ["./invalid-command.art"]
+ART
+
+reject_registration() {
+    local expected=$1
+    local command_exit=0
+    arturo --no-color "$app" --help > registration.out 2>&1 || command_exit=$?
+    test "$command_exit" -eq 2
+    grep -Fq "$expected" registration.out
+}
+
+cat > invalid-command.art <<'ART'
+unitt\registerCommandGroup 'demo "First registration"
+unitt\registerCommandGroup "demo" "Duplicate registration"
+ART
+reject_registration 'Duplicate command group: demo'
+
+cat > invalid-command.art <<'ART'
+unitt\registerCommandGroup 'demo "Command group"
+unitt\registerCommand 'demo 'run "First" [] $[options runner][0]
+unitt\registerCommand "demo" "run" "Duplicate" [] $[options runner][0]
+ART
+reject_registration 'Duplicate subcommand: run'
+
+cat > invalid-command.art <<'ART'
+unitt\registerCommandGroup 'help "Reserved group"
+ART
+reject_registration 'Invalid or reserved command group: help'
+
+cat > invalid-command.art <<'ART'
+unitt\registerCommandGroup 'demo "Command group"
+unitt\registerCommand 'demo 'default "Reserved command" [] $[options runner][0]
+ART
+reject_registration 'Invalid or reserved subcommand: default'
+
+cat > invalid-command.art <<'ART'
+unitt\registerCommand 'missing 'run "Missing group" [] $[options runner][0]
+ART
+reject_registration 'Unknown command group: missing'
